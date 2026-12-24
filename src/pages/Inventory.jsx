@@ -104,6 +104,7 @@ export default function Inventory() {
   const [search, setSearch]               = useState('')
   const [form, setForm]                   = useState(EMPTY)
   const [editing, setEditing]             = useState(null)
+  const [stockInicial, setStockInicial]   = useState('') // stock al abrir el formulario
   const [showForm, setShowForm]           = useState(false)
   const [saving, setSaving]               = useState(false)
   const [saveError, setSaveError]         = useState(null)
@@ -131,6 +132,7 @@ export default function Inventory() {
       minStock: String(p.minStock || 5), category: p.category || '',
       unit: p.unit || 'unidad',
     })
+    setStockInicial(String(p.stock))
     setEditing(p.id); setSaveError(null); setFieldErrors({}); setShowForm(true)
   }
 
@@ -148,6 +150,9 @@ export default function Inventory() {
       stock: Number(form.stock), minStock: Number(form.minStock) || 5,
       category: form.category, unit: form.unit || 'unidad',
     }
+    // Si no se tocó el stock no se escribe: pudo haberse vendido algo mientras
+    // el formulario estaba abierto y se pisaría con el valor antiguo
+    if (editing && form.stock === stockInicial) delete data.stock
     try {
       if (editing) await updateProduct(editing, data)
       else await addProduct(data)

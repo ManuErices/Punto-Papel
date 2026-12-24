@@ -415,9 +415,10 @@ function AnilladoConfigModal({ config, onSave, onClose }) {
 }
 
 // Modal nota de venta / cotización
-function QuoteModal({ cart, onClose }) {
+function QuoteModal({ cart, discount = 0, onClose }) {
   const printRef = useRef(null)
   const subtotal = cart.reduce((a, i) => a + i.subtotal, 0)
+  const total    = Math.round(subtotal - subtotal * (discount / 100))
   const date     = new Date()
   const dateStr  = date.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
@@ -483,9 +484,15 @@ function QuoteModal({ cart, onClose }) {
                 ))}
               </tbody>
             </table>
+            {discount > 0 && (
+              <div style={{display:'flex',justifyContent:'space-between',fontSize:'11px',color:'#555',paddingBottom:'6px'}}>
+                <span>Descuento ({discount}%)</span>
+                <span>-{fmt(subtotal - total)}</span>
+              </div>
+            )}
             <div style={{borderTop:'1px solid #eee',paddingTop:'6px',display:'flex',justifyContent:'space-between'}}>
               <span style={{fontSize:'14px',fontWeight:'600'}}>Total</span>
-              <span style={{fontSize:'14px',fontWeight:'600',color:'#6366f1'}}>{fmt(subtotal)}</span>
+              <span style={{fontSize:'14px',fontWeight:'600',color:'#6366f1'}}>{fmt(total)}</span>
             </div>
             <div style={{textAlign:'center',marginTop:'12px',fontSize:'9px',color:'#aaa'}}>
               Cotización válida por 7 días · No es documento tributario
@@ -586,7 +593,7 @@ export default function POS() {
         if (existing.qty >= product.stock) return prev
         return prev.map((i) =>
           i.productId === product.id
-            ? { ...i, qty: i.qty + 1, subtotal: (i.qty + 1) * i.price }
+            ? { ...i, qty: i.qty + 1, subtotal: (i.qty + 1) * i.price * (1 - (i.discount || 0) / 100) }
             : i
         )
       }
@@ -1178,7 +1185,7 @@ export default function POS() {
 
       {/* Modal cotización */}
       {showQuote && cart.length > 0 && (
-        <QuoteModal cart={cart} onClose={() => setShowQuote(false)} />
+        <QuoteModal cart={cart} discount={globalDiscount} onClose={() => setShowQuote(false)} />
       )}
 
       {/* Panel historial del día */}

@@ -34,6 +34,13 @@ export function ItemRow({ item, products, onChange, onRemove }) {
   const update = (field, value) => {
     const updated = { ...item, [field]: value }
 
+    // Al pasar a "producto nuevo" se suelta el producto que estaba vinculado:
+    // si no, al recibir la orden el stock se sumaría a ese producto
+    if (field === 'mode' && value === 'new') {
+      updated.productId   = ''
+      updated.matchedAuto = false
+    }
+
     // Si cambia el producto existente, rellena los datos
     if (field === 'productId') {
       const prod = products.find((p) => p.id === value)

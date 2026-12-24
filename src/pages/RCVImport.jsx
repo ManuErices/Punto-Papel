@@ -211,14 +211,16 @@ export default function RCVImport() {
 
   const periodo = `${year}-${String(month).padStart(2, '0')}`
 
-  const handleConsultar = async () => {
+  const handleConsultar = async (forzar = false) => {
     setLoading(true)
     setLoaded(false)
     try {
       // Primero ver si ya hay datos en Firestore para este período
-      const cached = await getRCVImports(periodo)
+      // (salvo que se pida actualizar, para traer facturas nuevas del mes)
+      const cached = forzar ? [] : await getRCVImports(periodo)
       if (cached.length > 0) {
         setDocs(cached)
+        setSummary(null)
         setLoaded(true)
         setLoading(false)
         return
@@ -293,9 +295,14 @@ export default function RCVImport() {
               ))}
             </select>
           </div>
-          <Button onClick={handleConsultar} disabled={loading}>
+          <Button onClick={() => handleConsultar()} disabled={loading}>
             {loading ? 'Consultando SII...' : `Consultar ${MESES[month - 1]} ${year}`}
           </Button>
+          {loaded && (
+            <Button onClick={() => handleConsultar(true)} disabled={loading} variant="secondary">
+              Actualizar desde SII
+            </Button>
+          )}
         </div>
 
         {summary && (

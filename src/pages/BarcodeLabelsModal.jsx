@@ -98,8 +98,10 @@ export default function BarcodeLabelsModal({ products, onClose }) {
 
   const totalEtiquetas = seleccionados.reduce((a, p) => a + (qty[p.id] || 0), 0)
 
-  // Productos elegidos que todavía no tienen un EAN-13 válido
-  const sinCodigo = seleccionados.filter((p) => !isValidEAN13(p.barcode))
+  // Productos elegidos sin ningún código. Los que tienen uno que no es EAN-13
+  // (UPC, EAN-8, código propio) NO entran: se imprimen tal cual, y asignarles
+  // uno interno borraría el código real que lee la pistola.
+  const sinCodigo = seleccionados.filter((p) => !String(p.barcode || '').trim())
 
   const setQtyFor = (id, v) =>
     setQty((prev) => ({ ...prev, [id]: Math.max(0, Math.min(99, Number(v) || 0)) }))
@@ -304,7 +306,7 @@ export default function BarcodeLabelsModal({ products, onClose }) {
         {sinCodigo.length > 0 && (
           <div className="px-3 py-2.5 rounded-xl bg-amber-500/[0.07] border border-amber-500/20 mb-4 flex flex-col gap-2">
             <p className="text-[11px] text-amber-600 dark:text-amber-400">
-              ⚠ {sinCodigo.length} de los productos elegidos no tiene un EAN-13 válido, así que no se puede imprimir.
+              ⚠ {sinCodigo.length} de los productos elegidos no tiene código de barras, así que no se puede imprimir.
               Puedo asignarles un código interno válido (empiezan en 2, el rango reservado para uso en tienda, así que
               nunca chocan con el código de un fabricante).
             </p>
