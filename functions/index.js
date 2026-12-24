@@ -21,9 +21,42 @@ const requireAuth = (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Debes iniciar sesión')
 }
 
+// Compras y SII son solo de administradores. Sin rol asignado se es administrador.
+const requireAdmin = (request) => {
+  requireAuth(request)
+  if (request.auth.token?.role === 'operador') {
+    throw new HttpsError('permission-denied', 'Solo un administrador puede hacer esto')
+  }
+}
+
+// ─── Usuarios y roles ─────────────────────────────────────────────────────────
+exports.listUsers = onCall(callOpts, async (request) => {
+  requireAdmin(request)
+  const { users } = await admin.auth().listUsers(1000)
+  return {
+    users: users.map((u) => ({
+      uid:        u.uid,
+      email:      u.email || '(sin correo)',
+      role:       u.customClaims?.role === 'operador' ? 'operador' : 'admin',
+      lastSignIn: u.metadata.lastSignInTime || null,
+    })),
+  }
+})
+
+exports.setUserRole = onCall(callOpts, async (request) => {
+  requireAdmin(request)
+  const { uid, role } = request.data
+  if (!uid || !['admin', 'operador'].includes(role)) throw new HttpsError('invalid-argument', 'Rol no válido')
+  // Evita quedarse sin ningún administrador por error
+  if (uid === request.auth.uid) throw new HttpsError('failed-precondition', 'No puedes cambiar tu propio rol')
+  const user = await admin.auth().getUser(uid)
+  await admin.auth().setCustomUserClaims(uid, { ...user.customClaims, role })
+  return { success: true }
+})
+
 // ─── Función 1: Consultar RCV ─────────────────────────────────────────────────
 exports.getRCV = onCall(callOpts, async (request) => {
-  requireAuth(request)
+  requireAdmin(request)
   const { periodo } = request.data
   if (!periodo) throw new HttpsError('invalid-argument', 'Se requiere el período (ej: 2025-03)')
 
@@ -71,7 +104,7 @@ exports.getRCV = onCall(callOpts, async (request) => {
 
 // ─── Función 2: Parsear XML ───────────────────────────────────────────────────
 exports.parseXML = onCall(callOpts, async (request) => {
-  requireAuth(request)
+  requireAdmin(request)
   const { xmlContent, rcvDocId } = request.data
   if (!xmlContent) throw new HttpsError('invalid-argument', 'Se requiere el contenido XML')
 
@@ -367,7 +400,7 @@ exports.lookupMarketPrices = onCall(
 
 // ─── Función 3: Importar factura ──────────────────────────────────────────────
 exports.importarFactura = onCall(callOpts, async (request) => {
-  requireAuth(request)
+  requireAdmin(request)
   const { rcvDocId, items, confirmar } = request.data
   if (!rcvDocId) throw new HttpsError('invalid-argument', 'Se requiere el ID del documento RCV')
 
