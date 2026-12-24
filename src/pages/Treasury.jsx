@@ -297,6 +297,7 @@ export default function Treasury() {
   const { user }                = useAuth()
   const dateRange               = useDateRange('today')
   const [entries, setEntries]   = useState([])
+  const [todayEntries, setTodayEntries] = useState([]) // para el cierre, siempre de hoy
   const [sales, setSales]       = useState([])
   const [closes, setCloses]     = useState([])
   const [amount, setAmount]     = useState('')
@@ -311,13 +312,14 @@ export default function Treasury() {
 
   const load = async () => {
     const { from, to } = dateRange.getRange()
-    const [e, s, c, o] = await Promise.all([
+    const [e, t, s, c, o] = await Promise.all([
+      getCashflowByRange(from, to),
       getCashflowToday(),
       getSalesByRange(from, to),
       getCashCloses(),
       getTodayCashOpen(),
     ])
-    setEntries(e); setSales(s); setCloses(c); setCashOpen(o)
+    setEntries(e); setTodayEntries(t); setSales(s); setCloses(c); setCashOpen(o)
   }
 
   useEffect(() => { load() }, [dateRange.preset])
@@ -332,7 +334,7 @@ export default function Treasury() {
   // - Movimientos manuales (sin saleId): se asumen en efectivo.
   // Las ventas ya generan su propio ingreso en cashflow, así que no se suman aparte.
   const touchesCash   = (e) => !e.saleId || e.paymentMethod === 'cash'
-  const cashNet       = entries.filter(touchesCash)
+  const cashNet       = todayEntries.filter(touchesCash)
     .reduce((a, e) => a + (e.type === 'in' ? e.amount : -e.amount), 0)
   const fondoInicial  = cashOpen?.amount || 0
   const expectedCash  = fondoInicial + cashNet
@@ -415,7 +417,7 @@ export default function Treasury() {
           { label: 'Ventas período',   value: fmt(salesTotal), gradient: 'linear-gradient(135deg,#1e1b4b,#312e81)' },
           { label: 'Ingresos totales', value: fmt(inflows),    gradient: 'linear-gradient(135deg,#064e3b,#065f46)' },
           { label: 'Egresos',          value: fmt(outflows),   gradient: 'linear-gradient(135deg,#4a1942,#7b1d6e)' },
-          { label: 'Saldo en caja',    value: fmt(balance),    gradient: 'linear-gradient(135deg,#4c1d95,#5b21b6)' },
+          { label: dateRange.preset === 'today' ? 'Saldo en caja' : 'Saldo del período', value: fmt(balance),    gradient: 'linear-gradient(135deg,#4c1d95,#5b21b6)' },
         ].map((m) => (
           <div key={m.label} className="rounded-2xl p-4" style={{ background: m.gradient }}>
             <p className="text-[10px] uppercase tracking-widest text-white/50 mb-2">{m.label}</p>
@@ -485,6 +487,7 @@ export default function Treasury() {
                   <div>
                     <p className="text-[12px] text-gray-800 dark:text-white/70">{e.concept}</p>
                     <p className="text-[10px] text-gray-400 dark:text-white/25 mt-0.5">
+                      {dateRange.preset !== 'today' && `${e.createdAt?.toDate?.().toLocaleDateString('es-CL') || ''} · `}
                       {e.createdAt?.toDate?.().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) || ''}
                     </p>
                   </div>

@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import { Card, Button, Badge } from '../components/ui'
 import { emptyItem, ItemRow } from './PurchaseItemRow'
 import { prorateShipping } from '../lib/proration'
+import { normalizeName } from '../lib/orderPdfParser'
 import ImportPedidoModal from './ImportPedidoModal'
 import PurchaseDetailModal from './PurchaseDetailModal'
 
@@ -98,7 +99,15 @@ export default function Purchases() {
 
   const openReceive = (purchase) => {
     setReceiveItems(
-      purchase.items.map((item) => {
+      (purchase.items || []).map((original) => {
+        // Las facturas del SII pueden traer productos sin vincular: se cruzan
+        // por nombre para sumar al existente en vez de crear un duplicado
+        const porNombre = purchase.origenRCV && !original.productId
+          ? products.find((p) => normalizeName(p.name) === normalizeName(original.name))
+          : null
+        const item = porNombre
+          ? { ...original, productId: porNombre.id, isNew: false }
+          : original
         const prod       = products.find((p) => p.id === item.productId)
         const packSize   = item.packSize > 0 ? item.packSize : 1
         const unitsToAdd = item.qty * packSize

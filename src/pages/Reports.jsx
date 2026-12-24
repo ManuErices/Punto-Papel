@@ -32,10 +32,18 @@ export default function Reports() {
   const byDay = {}
   sales.forEach((s) => {
     if (!s.createdAt?.toDate) return
-    const day = s.createdAt.toDate().toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' })
-    byDay[day] = (byDay[day] || 0) + s.total
+    // Se agrupa por fecha completa: ordenar "dd-mm" como texto ponía 01-12 antes que 29-11
+    const d   = s.createdAt.toDate()
+    const key = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+    byDay[key] = (byDay[key] || 0) + s.total
   })
-  const dayEntries = Object.entries(byDay).sort((a, b) => a[0].localeCompare(b[0]))
+  const dayEntries = Object.entries(byDay)
+    .sort((a, b) => Number(a[0]) - Number(b[0]))
+    .map(([key, total]) => [
+      new Date(Number(key)).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' }),
+      total,
+      key,
+    ])
   const maxDay     = Math.max(...dayEntries.map(([, v]) => v), 1)
 
   const byCat = {}
@@ -106,8 +114,8 @@ export default function Reports() {
                 <p className="text-xs text-gray-400 dark:text-white/25 text-center py-6">Sin datos en este período</p>
               ) : (
                 <div className="flex items-end gap-1.5 h-32">
-                  {dayEntries.map(([day, val]) => (
-                    <div key={day} className="flex flex-col items-center gap-1 flex-1">
+                  {dayEntries.map(([day, val, key]) => (
+                    <div key={key} className="flex flex-col items-center gap-1 flex-1">
                       <div className="w-full rounded-t-md" title={fmt(val)}
                         style={{ height: `${Math.max(4, Math.round((val / maxDay) * 112))}px`, background: 'linear-gradient(180deg,#8b5cf6,#6366f1)' }} />
                       <span className="text-[9px] text-gray-400 dark:text-white/25">{day}</span>

@@ -5,6 +5,7 @@ import {
 } from 'firebase/firestore'
 import { db } from './config'
 import { prorateShipping, ensureBaseUnitCost } from '../lib/proration'
+import { normalizePurchase } from '../lib/rcvItems'
 
 const COL = 'purchases'
 
@@ -136,7 +137,7 @@ export const updatePurchase = async (purchaseId, changes) => {
   const ref  = doc(db, COL, purchaseId)
   const snap = await getDoc(ref)
   if (!snap.exists()) throw new Error('La compra no existe')
-  const purchase = snap.data()
+  const purchase = normalizePurchase(snap.data())
 
   const data = { updatedAt: serverTimestamp() }
   if (changes.supplier !== undefined) data.supplier = changes.supplier
@@ -212,7 +213,7 @@ export const updatePurchase = async (purchaseId, changes) => {
 
 export const getPurchases = async () => {
   const snap = await getDocs(query(collection(db, COL), orderBy('createdAt', 'desc')))
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+  return snap.docs.map((d) => normalizePurchase({ id: d.id, ...d.data() }))
 }
 
 export const getPurchasesByRange = async (from, to) => {
@@ -223,5 +224,5 @@ export const getPurchasesByRange = async (from, to) => {
       orderBy('createdAt', 'desc')
     )
   )
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+  return snap.docs.map((d) => normalizePurchase({ id: d.id, ...d.data() }))
 }

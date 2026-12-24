@@ -2,6 +2,7 @@ const { onCall, HttpsError } = require('firebase-functions/v2/https')
 const admin  = require('firebase-admin')
 const axios  = require('axios')
 const xml2js = require('xml2js')
+const { toPurchaseItem } = require('./rcvItems')
 
 admin.initializeApp()
 const db = admin.firestore()
@@ -15,8 +16,14 @@ const callOpts = {
   region: 'us-central1',
 }
 
+// Las funciones son públicas en internet: sin esto cualquiera podría llamarlas
+const requireAuth = (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Debes iniciar sesión')
+}
+
 // ─── Función 1: Consultar RCV ─────────────────────────────────────────────────
 exports.getRCV = onCall(callOpts, async (request) => {
+  requireAuth(request)
   const { periodo } = request.data
   if (!periodo) throw new HttpsError('invalid-argument', 'Se requiere el período (ej: 2025-03)')
 
@@ -29,17 +36,24 @@ exports.getRCV = onCall(callOpts, async (request) => {
 
     const documentos = response.data?.data?.documentos || []
 
+    const refs = documentos.map((doc) =>
+      db.collection('rcv_imports').doc(`${periodo}_${doc.folio}_${doc.rutEmisor}`))
+    const snaps = refs.length > 0 ? await db.getAll(...refs) : []
+
     const batch = db.batch()
-    for (const doc of documentos) {
-      const ref = db.collection('rcv_imports').doc(`${periodo}_${doc.folio}_${doc.rutEmisor}`)
-      batch.set(ref, {
+    documentos.forEach((doc, i) => {
+      batch.set(refs[i], {
         ...doc,
         periodo,
-        importado:   false,
-        importadoAt: null,
-        createdAt:   admin.firestore.FieldValue.serverTimestamp(),
+        // Solo para documentos nuevos: al volver a consultar un período no se
+        // debe perder qué facturas ya se importaron
+        ...(snaps[i].exists ? {} : {
+          importado:   false,
+          importadoAt: null,
+          createdAt:   admin.firestore.FieldValue.serverTimestamp(),
+        }),
       }, { merge: true })
-    }
+    })
     await batch.commit()
 
     return {
@@ -57,6 +71,7 @@ exports.getRCV = onCall(callOpts, async (request) => {
 
 // ─── Función 2: Parsear XML ───────────────────────────────────────────────────
 exports.parseXML = onCall(callOpts, async (request) => {
+  requireAuth(request)
   const { xmlContent, rcvDocId } = request.data
   if (!xmlContent) throw new HttpsError('invalid-argument', 'Se requiere el contenido XML')
 
@@ -71,6 +86,9 @@ exports.parseXML = onCall(callOpts, async (request) => {
 
     const detalleArray = Array.isArray(detalle) ? detalle : detalle ? [detalle] : []
 
+    // MntBruto = 1: las líneas vienen con IVA incluido (lo normal es neto)
+    const precioConIva = String(encab?.IdDoc?.MntBruto || '') === '1'
+
     const items = detalleArray.map((d) => ({
       nombre:     d.NmbItem    || d.DscItem || 'Producto sin nombre',
       codigo:     d.CdgItem?.VlrCodigo || d.CdgItem || '',
@@ -79,6 +97,8 @@ exports.parseXML = onCall(callOpts, async (request) => {
       precioUnit: Number(d.PrcItem)    || 0,
       descuento:  Number(d.DescuentoPct) || 0,
       montoItem:  Number(d.MontoItem)  || 0,
+      precioConIva,
+      exento:     String(d.IndExe || '') === '1',
     }))
 
     const emisor = {
@@ -347,6 +367,7 @@ exports.lookupMarketPrices = onCall(
 
 // ─── Función 3: Importar factura ──────────────────────────────────────────────
 exports.importarFactura = onCall(callOpts, async (request) => {
+  requireAuth(request)
   const { rcvDocId, items, confirmar } = request.data
   if (!rcvDocId) throw new HttpsError('invalid-argument', 'Se requiere el ID del documento RCV')
 
@@ -355,62 +376,82 @@ exports.importarFactura = onCall(callOpts, async (request) => {
     if (!rcvSnap.exists) throw new HttpsError('not-found', 'Documento RCV no encontrado')
     const rcvDoc = rcvSnap.data()
 
-    const purchaseRef = await db.collection('purchases').add({
+    // Pasar los ítems al formato de compras y cruzarlos con el inventario
+    const exento = Number(rcvDoc.tipo) === 34
+    const purchaseItems = (items || rcvDoc.items || []).map((i) => toPurchaseItem(i, { exento }))
+    for (const item of purchaseItems) {
+      if (item.productId) continue
+      const existing = await db.collection('products')
+        .where('name', '==', item.name).limit(1).get()
+      if (!existing.empty) {
+        item.productId = existing.docs[0].id
+        item.isNew     = false
+      }
+    }
+
+    // Todo en un solo batch: o queda la compra con su stock, o no queda nada
+    const batch       = db.batch()
+    const now         = admin.firestore.FieldValue.serverTimestamp()
+    const purchaseRef = db.collection('purchases').doc()
+    batch.set(purchaseRef, {
       supplier:     rcvDoc.razonSocial,
       supplierRut:  rcvDoc.rutEmisor,
       folio:        rcvDoc.folio,
       fechaEmision: rcvDoc.fechaEmision,
       notes:        `Importado desde RCV · Folio ${rcvDoc.folio}`,
-      items:        items || rcvDoc.items || [],
+      items:        purchaseItems,
       total:        rcvDoc.montoTotal,
       montoNeto:    rcvDoc.montoNeto,
       montoIva:     rcvDoc.montoIva,
       status:       confirmar ? 'recibido' : 'pendiente',
       origenRCV:    true,
       rcvDocId,
-      receivedAt:   confirmar ? admin.firestore.FieldValue.serverTimestamp() : null,
-      createdAt:    admin.firestore.FieldValue.serverTimestamp(),
+      receivedAt:   confirmar ? now : null,
+      createdAt:    now,
     })
 
-    if (confirmar && items?.length > 0) {
-      for (const item of items) {
-        if (!item.productId) {
-          const existing = await db.collection('products')
-            .where('name', '==', item.nombre).limit(1).get()
-
-          if (!existing.empty) {
-            const prodRef  = existing.docs[0].ref
-            const prodData = existing.docs[0].data()
-            await prodRef.update({
-              stock:          (prodData.stock || 0) + item.cantidad,
-              cost:           item.precioUnit || prodData.cost,
-              costUpdatedAt:  admin.firestore.FieldValue.serverTimestamp(),
-            })
-          } else {
-            await db.collection('products').add({
-              name:      item.nombre,
-              barcode:   item.codigo || '',
-              price:     0,
-              cost:      item.precioUnit || 0,
-              stock:     item.cantidad,
-              minStock:  5,
-              unit:      item.unidad || 'unidad',
-              category:  'Otros',
-              createdAt: admin.firestore.FieldValue.serverTimestamp(),
-            })
-          }
+    if (confirmar) {
+      const creados = new Map() // nombre → ref, por si viene repetido en la factura
+      for (const item of purchaseItems) {
+        const ref = item.productId
+          ? db.collection('products').doc(item.productId)
+          : creados.get(item.name)
+        if (ref) {
+          batch.update(ref, {
+            stock: admin.firestore.FieldValue.increment(item.qty),
+            ...(item.unitCost > 0
+              ? { cost: item.unitCost, costNeto: item.costNeto, costUpdatedAt: now }
+              : {}),
+          })
+        } else {
+          const nuevo = db.collection('products').doc()
+          creados.set(item.name, nuevo)
+          batch.set(nuevo, {
+            name:      item.name,
+            barcode:   item.barcode,
+            price:     0,
+            cost:      item.unitCost,
+            costNeto:  item.costNeto,
+            stock:     item.qty,
+            minStock:  item.minStock,
+            unit:      item.unit,
+            category:  item.category,
+            createdAt: now,
+          })
         }
       }
     }
 
-    await db.collection('rcv_imports').doc(rcvDocId).update({
+    batch.update(rcvSnap.ref, {
       importado:   true,
-      importadoAt: admin.firestore.FieldValue.serverTimestamp(),
+      importadoAt: now,
       purchaseId:  purchaseRef.id,
     })
+    await batch.commit()
 
     return { success: true, purchaseId: purchaseRef.id }
   } catch (err) {
+    if (err instanceof HttpsError) throw err
     console.error('Error importarFactura:', err.message)
     throw new HttpsError('internal', err.message)
   }
