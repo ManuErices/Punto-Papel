@@ -1,13 +1,6 @@
 import { useRef } from 'react'
-
-const fmt = (n) =>
-  new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n)
-
-const PAYMENT_LABELS = {
-  cash:     'Efectivo',
-  debit:    'Débito',
-  transfer: 'Transferencia',
-}
+import { fmt } from '../lib/format'
+import { paymentLabel } from '../lib/payments'
 
 // Escapa caracteres HTML para evitar XSS en nombres de productos
 const esc = (str) => String(str ?? '')
@@ -67,7 +60,9 @@ export default function Receipt({ receipt, onClose }) {
       </div>
 
       <div style="margin-bottom:10px">
-        ${[['Fecha', dateStr], ['Hora', timeStr], ['Forma de pago', PAYMENT_LABELS[receipt.payment] || esc(receipt.payment)]]
+        ${[['Fecha', dateStr], ['Hora', timeStr], ...(receipt.payments.length > 1
+          ? receipt.payments.map((p) => [paymentLabel(p.method), fmt(p.amount)])
+          : [['Forma de pago', paymentLabel(receipt.payments[0].method)]])]
           .map(([l, v]) => `<div style="display:flex;justify-content:space-between;font-size:10px;color:#555;padding:2px 0"><span>${esc(l)}</span><span style="font-weight:500;color:#111">${esc(v)}</span></div>`).join('')}
       </div>
 
@@ -116,7 +111,7 @@ export default function Receipt({ receipt, onClose }) {
           </tr>
           ${receipt.received ? `
           <tr>
-            <td style="font-size:11px;color:#555;padding:4px 0 2px">Recibido</td>
+            <td style="font-size:11px;color:#555;padding:4px 0 2px">Recibido${receipt.payments.length > 1 ? ' en efectivo' : ''}</td>
             <td style="font-size:11px;color:#111;padding:4px 0 2px;text-align:right">${fmt(receipt.received)}</td>
           </tr>
           <tr>

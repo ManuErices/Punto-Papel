@@ -1,15 +1,15 @@
 import { useState, useEffect } from 'react'
-import { getCashflowToday, getCashflowByRange, addCashEntry, createCashClose, getCashCloses, createCashOpen, getTodayCashOpen } from '../firebase/cashflow'
-import { getSalesByRange } from '../firebase/sales'
-import { voidSale } from '../firebase/sales'
+import { useSearchParams } from 'react-router-dom'
+import { getCashflowToday, getCashflowByRange, addCashEntry, createCashClose, getCashCloses, createCashOpen, getTodayCashOpen, localDate } from '../firebase/cashflow'
+import { getAllSalesByRange, getSale, voidSale } from '../firebase/sales'
 import { useAuth } from '../context/AuthContext'
-import { Card, Button, Badge } from '../components/ui'
+import { Card, Button, Badge, Notice, Modal, inputCls } from '../components/ui'
+import CashCloseModal from './CashCloseModal'
+import { fmt } from '../lib/format'
+import { PAYMENT_METHODS, paymentLabel, salePayments, entryMethod, balanceByMethod } from '../lib/payments'
 import DateRangePicker, { useDateRange } from '../components/DateRangePicker'
 
-const fmt = (n) =>
-  new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n)
-
-const PAYMENT_LABELS = { cash: 'Efectivo', debit: 'Débito', transfer: 'Transferencia' }
+const EXPENSE_CATEGORIES = ['Mercadería', 'Insumos', 'Arriendo', 'Sueldos', 'Servicios básicos', 'Transporte', 'Retiro del dueño', 'Otro']
 
 const VOID_REASONS = [
   'Error en el cobro', 'Producto incorrecto', 'Devolución del cliente',
@@ -20,6 +20,7 @@ function SaleDetailModal({ sale, onClose, onVoid }) {
   const [showVoid, setShowVoid]     = useState(false)
   const [voidReason, setVoidReason] = useState('')
   const [voiding, setVoiding]       = useState(false)
+  const [error, setError]           = useState('')
 
   const date   = sale.createdAt?.toDate?.() || new Date()
   const ivaAmt = Math.round(sale.total * 19 / 119)
@@ -28,7 +29,7 @@ function SaleDetailModal({ sale, onClose, onVoid }) {
     if (!voidReason) return
     setVoiding(true)
     try { await onVoid(sale.id, voidReason); onClose() }
-    finally { setVoiding(false) }
+    catch (err) { setError(err.message || 'No se pudo anular la venta'); setVoiding(false) }
   }
 
   return (
@@ -82,10 +83,13 @@ function SaleDetailModal({ sale, onClose, onVoid }) {
             </div>
           </div>
           <div className="flex items-center justify-between pt-2 border-t border-black/[0.07] dark:border-white/[0.07]">
-            <Badge variant="ok">{PAYMENT_LABELS[sale.paymentMethod] || sale.paymentMethod}</Badge>
-            {sale.received && (
-              <p className="text-[11px] text-emerald-500">Vuelto: {fmt(sale.received - sale.total)}</p>
-            )}
+            <div className="flex gap-1.5 flex-wrap">
+              {salePayments(sale).map((p) => (
+                <Badge key={p.method} variant="ok">
+                  {paymentLabel(p.method)}{sale.payments?.length > 1 ? ` ${fmt(p.amount)}` : ''}
+                </Badge>
+              ))}
+            </div>
           </div>
           {sale.status !== 'void' ? (
             <div className="pt-2 border-t border-black/[0.07] dark:border-white/[0.07]">
@@ -120,6 +124,7 @@ function SaleDetailModal({ sale, onClose, onVoid }) {
                       {voiding ? 'Anulando...' : 'Confirmar anulación'}
                     </button>
                   </div>
+                  {error && <Notice variant="error">{error}</Notice>}
                   <p className="text-[11px] text-gray-400 dark:text-white/30 text-center">
                     Se devolverá el stock y se registrará un egreso en caja
                   </p>
@@ -138,118 +143,23 @@ function SaleDetailModal({ sale, onClose, onVoid }) {
   )
 }
 
-function CashCloseModal({ expectedCash, onConfirm, onCancel }) {
-  const [actual, setActual] = useState('')
-  const [notes, setNotes]   = useState('')
-  const [saving, setSaving] = useState(false)
-
-  const diff     = actual ? Number(actual) - expectedCash : null
-  const isOver   = diff > 0
-  const isShort  = diff < 0
-  const isExact  = diff === 0
-
-  const handleConfirm = async () => {
-    if (!actual) return
-    setSaving(true)
-    await onConfirm(Number(actual), notes)
-    setSaving(false)
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: 'rgba(0,0,0,0.7)' }}
-      onClick={(e) => e.target === e.currentTarget && onCancel()}>
-      <div className="w-full max-w-sm bg-white dark:bg-[#141420] rounded-2xl
-        border border-black/[0.08] dark:border-white/[0.1] p-6">
-        <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-1">Cierre de caja</h2>
-        <p className="text-[12px] text-gray-400 dark:text-white/30 mb-5">
-          Cuenta el efectivo que hay físicamente en la caja y regístralo aquí
-        </p>
-
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between px-4 py-3 rounded-xl
-            bg-black/[0.03] dark:bg-white/[0.04] border border-black/[0.06] dark:border-white/[0.06]">
-            <span className="text-[12px] text-gray-500 dark:text-white/40">Esperado en caja</span>
-            <span className="text-[16px] font-semibold text-gray-900 dark:text-white tabular-nums">
-              {fmt(expectedCash)}
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-white/40">
-              Efectivo contado físicamente *
-            </label>
-            <input
-              type="number"
-              value={actual}
-              onChange={(e) => setActual(e.target.value)}
-              placeholder="Ingresa el monto real"
-              autoFocus
-              className="h-10 rounded-xl px-3 text-sm bg-black/[0.04] dark:bg-white/[0.05]
-                border border-black/[0.08] dark:border-white/[0.08]
-                text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/25
-                focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-            />
-          </div>
-
-          {diff !== null && (
-            <div className={`flex items-center justify-between px-4 py-3 rounded-xl ${
-              isExact ? 'bg-emerald-500/10 border border-emerald-500/20' :
-              isOver  ? 'bg-blue-500/10 border border-blue-500/20' :
-                        'bg-red-500/10 border border-red-500/20'
-            }`}>
-              <span className={`text-[13px] font-medium ${
-                isExact ? 'text-emerald-600 dark:text-emerald-400' :
-                isOver  ? 'text-blue-600 dark:text-blue-400' :
-                          'text-red-500 dark:text-red-400'
-              }`}>
-                {isExact ? '¡Cuadra perfecto!' : isOver ? 'Sobra en caja' : 'Falta en caja'}
-              </span>
-              {!isExact && (
-                <span className={`text-[16px] font-semibold tabular-nums ${
-                  isOver ? 'text-blue-600 dark:text-blue-400' : 'text-red-500 dark:text-red-400'
-                }`}>
-                  {isOver ? '+' : ''}{fmt(diff)}
-                </span>
-              )}
-            </div>
-          )}
-
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-white/40">
-              Notas (opcional)
-            </label>
-            <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)}
-              placeholder="Ej: Se dejaron $10.000 de fondo para mañana"
-              className="h-9 rounded-xl px-3 text-[13px] bg-black/[0.04] dark:bg-white/[0.05]
-                border border-black/[0.08] dark:border-white/[0.08]
-                text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/25
-                focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
-          </div>
-        </div>
-
-        <div className="flex gap-2 mt-5">
-          <Button onClick={onCancel} variant="secondary" className="flex-1">Cancelar</Button>
-          <Button onClick={handleConfirm} disabled={!actual || saving} className="flex-1">
-            {saving ? 'Guardando...' : 'Registrar cierre'}
-          </Button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-
 function OpenCashForm({ onConfirm, onCancel }) {
   const [amount, setAmount] = useState('')
   const [notes, setNotes]   = useState('')
   const [saving, setSaving] = useState(false)
 
+  const [error, setError]   = useState('')
+
   const handleConfirm = async () => {
     if (!amount || Number(amount) < 0) return
-    setSaving(true)
-    await onConfirm(Number(amount), notes)
-    setSaving(false)
+    setSaving(true); setError('')
+    try {
+      await onConfirm(Number(amount), notes)
+    } catch (err) {
+      console.error(err)
+      setError('No se pudo guardar. Revisa la conexión e intenta de nuevo.')
+      setSaving(false)
+    }
   }
 
   return (
@@ -270,12 +180,13 @@ function OpenCashForm({ onConfirm, onCancel }) {
           Notas (opcional)
         </label>
         <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)}
-          placeholder="Ej: Fondo preparado por Manuel"
+          placeholder="Ej: Fondo que quedó de ayer"
           className="h-9 rounded-xl px-3 text-[13px] bg-black/[0.04] dark:bg-white/[0.05]
             border border-black/[0.08] dark:border-white/[0.08]
             text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/25
             focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
       </div>
+      {error && <Notice variant="error">{error}</Notice>}
       <div className="flex gap-2 mt-2">
         <button onClick={onCancel}
           className="flex-1 h-9 rounded-xl text-[12px] font-medium
@@ -303,8 +214,18 @@ export default function Treasury() {
   const [amount, setAmount]     = useState('')
   const [concept, setConcept]   = useState('')
   const [type, setType]         = useState('out')
+  const [method, setMethod]     = useState('cash')
+  const [category, setCategory] = useState('')
+  const [error, setError]       = useState('')
   const [saving, setSaving]     = useState(false)
   const [selectedSale, setSelectedSale] = useState(null)
+  const [params, setParams]             = useSearchParams()
+  const saleParam = params.get('venta') // viene del buscador general
+  useEffect(() => {
+    if (!saleParam) return
+    getSale(saleParam).then(setSelectedSale).catch(console.error)
+    setParams({}, { replace: true })
+  }, [saleParam])
   const [showClose, setShowClose]       = useState(false)
   const [showOpen, setShowOpen]         = useState(false)
   const [cashOpen, setCashOpen]         = useState(null)
@@ -312,14 +233,21 @@ export default function Treasury() {
 
   const load = async () => {
     const { from, to } = dateRange.getRange()
-    const [e, t, s, c, o] = await Promise.all([
-      getCashflowByRange(from, to),
-      getCashflowToday(),
-      getSalesByRange(from, to),
-      getCashCloses(),
-      getTodayCashOpen(),
-    ])
-    setEntries(e); setTodayEntries(t); setSales(s); setCloses(c); setCashOpen(o)
+    try {
+      const [e, t, s, c, o] = await Promise.all([
+        getCashflowByRange(from, to),
+        getCashflowToday(),
+        getAllSalesByRange(from, to), // con anuladas: se muestran tachadas
+        getCashCloses(),
+        getTodayCashOpen(),
+      ])
+      // Los de $0 son ajustes de stock antiguos: ahora viven en Inventario
+      setEntries(e.filter((x) => x.amount > 0)); setTodayEntries(t); setSales(s); setCloses(c); setCashOpen(o)
+      setError('')
+    } catch (err) {
+      console.error(err)
+      setError('No se pudieron cargar los datos de caja. Revisa la conexión y recarga la página.')
+    }
   }
 
   useEffect(() => { load() }, [dateRange.preset])
@@ -327,25 +255,40 @@ export default function Treasury() {
   const inflows    = entries.filter((e) => e.type === 'in').reduce((a, e) => a + e.amount, 0)
   const outflows   = entries.filter((e) => e.type === 'out').reduce((a, e) => a + e.amount, 0)
   const balance    = inflows - outflows
-  const salesTotal = sales.reduce((a, s) => a + s.total, 0)
+  const isVoid     = (s) => s.status === 'void'
+  const salesTotal = sales.filter((s) => !isVoid(s)).reduce((a, s) => a + s.total, 0)
+  const voidCount  = sales.filter(isVoid).length
+  const byMethod   = balanceByMethod(entries)
+  const byExpense  = {}
+  entries.filter((e) => e.type === 'out' && !e.saleId).forEach((e) => {
+    const key = e.category || 'Sin categoría'
+    byExpense[key] = (byExpense[key] || 0) + e.amount
+  })
 
   // Efectivo esperado en el cajón = fondo inicial + movimientos de HOY que tocan efectivo.
-  // - Ventas y anulaciones (tienen saleId): solo si fueron en efectivo.
-  // - Movimientos manuales (sin saleId): se asumen en efectivo.
+  // Los movimientos manuales antiguos no guardaban medio de pago: eran efectivo.
   // Las ventas ya generan su propio ingreso en cashflow, así que no se suman aparte.
-  const touchesCash   = (e) => !e.saleId || e.paymentMethod === 'cash'
-  const cashNet       = todayEntries.filter(touchesCash)
+  const cashNet       = todayEntries.filter((e) => entryMethod(e) === 'cash')
     .reduce((a, e) => a + (e.type === 'in' ? e.amount : -e.amount), 0)
   const fondoInicial  = cashOpen?.amount || 0
   const expectedCash  = fondoInicial + cashNet
 
   const handleAdd = async () => {
-    if (!amount || !concept) return
-    setSaving(true)
-    await addCashEntry({ type, amount: Number(amount), concept, userId: user.uid })
-    setAmount(''); setConcept('')
-    await load()
-    setSaving(false)
+    if (!(Number(amount) > 0) || !concept.trim()) return
+    setSaving(true); setError('')
+    try {
+      await addCashEntry({
+        type, amount: Number(amount), concept: concept.trim(), userId: user.uid, paymentMethod: method,
+        category: type === 'out' ? category || null : null,
+      })
+      setAmount(''); setConcept(''); setCategory('')
+      await load()
+    } catch (err) {
+      console.error(err)
+      setError('No se pudo registrar el movimiento. Revisa la conexión e intenta de nuevo.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleVoid = async (saleId, reason) => {
@@ -359,13 +302,14 @@ export default function Treasury() {
     await load()
   }
 
-  const handleCashClose = async (actualCash, notes) => {
-    await createCashClose({ expectedCash, actualCash, userId: user.uid, notes })
+  const handleCashClose = async (actualCash, notes, denominations) => {
+    await createCashClose({ expectedCash, actualCash, userId: user.uid, notes, denominations })
     setShowClose(false)
     await load()
   }
 
   const lastClose = closes[0]
+  const closedToday = closes.find((c) => c.date === localDate())
 
   return (
     <div className="flex flex-col gap-4">
@@ -388,6 +332,8 @@ export default function Treasury() {
           </Button>
         </div>
       </div>
+
+      {error && <Notice variant="error">{error}</Notice>}
 
       {/* Banner apertura de caja */}
       {dateRange.preset === 'today' && cashOpen && (
@@ -417,7 +363,7 @@ export default function Treasury() {
           { label: 'Ventas período',   value: fmt(salesTotal), gradient: 'linear-gradient(135deg,#1e1b4b,#312e81)' },
           { label: 'Ingresos totales', value: fmt(inflows),    gradient: 'linear-gradient(135deg,#064e3b,#065f46)' },
           { label: 'Egresos',          value: fmt(outflows),   gradient: 'linear-gradient(135deg,#4a1942,#7b1d6e)' },
-          { label: dateRange.preset === 'today' ? 'Saldo en caja' : 'Saldo del período', value: fmt(balance),    gradient: 'linear-gradient(135deg,#4c1d95,#5b21b6)' },
+          { label: 'Saldo del período', value: fmt(balance),    gradient: 'linear-gradient(135deg,#4c1d95,#5b21b6)' },
         ].map((m) => (
           <div key={m.label} className="rounded-2xl p-4" style={{ background: m.gradient }}>
             <p className="text-[10px] uppercase tracking-widest text-white/50 mb-2">{m.label}</p>
@@ -425,6 +371,26 @@ export default function Treasury() {
           </div>
         ))}
       </div>
+
+      {/* Saldo por medio de pago: solo el efectivo está en el cajón */}
+      <Card>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {PAYMENT_METHODS.map((m) => (
+            <div key={m.key}>
+              <p className="text-[11px] text-gray-400 dark:text-white/30">{m.label}</p>
+              <p className="text-[16px] font-semibold text-gray-900 dark:text-white tabular-nums">{fmt(byMethod[m.key])}</p>
+              {m.key === 'cash' && dateRange.preset === 'today' && (
+                <p className="text-[11px] text-gray-400 dark:text-white/30">en el cajón con el fondo: {fmt(expectedCash)}</p>
+              )}
+            </div>
+          ))}
+        </div>
+        {Object.keys(byExpense).length > 0 && (
+          <p className="mt-3 pt-3 border-t border-black/[0.06] dark:border-white/[0.06] text-[12px] text-gray-500 dark:text-white/40">
+            Gastos: {Object.entries(byExpense).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${fmt(v)}`).join(' · ')}
+          </p>
+        )}
+      </Card>
 
       {/* Último cierre */}
       {lastClose && (
@@ -462,7 +428,7 @@ export default function Treasury() {
           <div className="flex border-b border-black/[0.07] dark:border-white/[0.07] mb-4 -mx-4 px-4">
             {[
               { key: 'movements', label: `Movimientos (${entries.length})` },
-              { key: 'sales',     label: `Ventas (${sales.length})` },
+              { key: 'sales',     label: `Ventas (${sales.length - voidCount})${voidCount > 0 ? ` · ${voidCount} anulada${voidCount !== 1 ? 's' : ''}` : ''}` },
               { key: 'closes',    label: `Cierres (${closes.length})` },
             ].map((t) => (
               <button key={t.key} onClick={() => setActiveTab(t.key)}
@@ -489,6 +455,7 @@ export default function Treasury() {
                     <p className="text-[10px] text-gray-400 dark:text-white/25 mt-0.5">
                       {dateRange.preset !== 'today' && `${e.createdAt?.toDate?.().toLocaleDateString('es-CL') || ''} · `}
                       {e.createdAt?.toDate?.().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) || ''}
+                      {` · ${paymentLabel(entryMethod(e))}`}{e.category ? ` · ${e.category}` : ''}
                     </p>
                   </div>
                   <span className={`text-[13px] font-semibold tabular-nums ${
@@ -513,22 +480,24 @@ export default function Treasury() {
                     hover:bg-black/[0.02] dark:hover:bg-white/[0.02] rounded-lg px-2 -mx-2
                     transition-colors group">
                   <div>
-                    <p className="text-[12px] text-gray-800 dark:text-white/70">
+                    <p className={`text-[12px] text-gray-800 dark:text-white/70 ${isVoid(s) ? 'line-through opacity-50' : ''}`}>
                       {s.items?.map((i) => i.name).join(', ').slice(0, 44) || 'Venta'}
                     </p>
                     <div className="flex items-center gap-2 mt-0.5">
                       <p className="text-[10px] text-gray-400 dark:text-white/25">
-                        {PAYMENT_LABELS[s.paymentMethod] || s.paymentMethod} ·{' '}
+                        {isVoid(s) && <b className="text-red-500">Anulada · </b>}
+                        {paymentLabel(s.paymentMethod)} ·{' '}
+                        {dateRange.preset !== 'today' && `${s.createdAt?.toDate?.().toLocaleDateString('es-CL') || ''} `}
                         {s.createdAt?.toDate?.().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) || ''}
                       </p>
                       <span className="text-[10px] text-indigo-500 dark:text-indigo-400
                         opacity-0 group-hover:opacity-100 transition-opacity">
-                        Ver / anular →
+                        {isVoid(s) ? 'Ver →' : 'Ver / anular →'}
                       </span>
                     </div>
                   </div>
-                  <span className="text-[13px] font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                    +{fmt(s.total)}
+                  <span className={`text-[13px] font-semibold tabular-nums ${isVoid(s) ? 'line-through text-gray-400 dark:text-white/30' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                    {isVoid(s) ? '' : '+'}{fmt(s.total)}
                   </span>
                 </button>
               ))
@@ -606,6 +575,15 @@ export default function Treasury() {
                 border border-black/[0.08] dark:border-white/[0.08]
                 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/25
                 focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+            <select aria-label="Medio de pago" value={method} onChange={(e) => setMethod(e.target.value)} className={`${inputCls} w-full`}>
+              {PAYMENT_METHODS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+            </select>
+            {type === 'out' && (
+              <select aria-label="Categoría del gasto" value={category} onChange={(e) => setCategory(e.target.value)} className={`${inputCls} w-full`}>
+                <option value="">Categoría del gasto (opcional)</option>
+                {EXPENSE_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+              </select>
+            )}
             <Button onClick={handleAdd} disabled={!amount || !concept || saving} className="w-full">
               {saving ? 'Guardando...' : 'Registrar'}
             </Button>
@@ -614,18 +592,10 @@ export default function Treasury() {
       </div>
 
       {showOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: 'rgba(0,0,0,0.7)' }}
-          onClick={(e) => e.target === e.currentTarget && setShowOpen(false)}>
-          <div className="w-full max-w-sm bg-white dark:bg-[#141420] rounded-2xl
-            border border-black/[0.08] dark:border-white/[0.1] p-6">
-            <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-1">Apertura de caja</h2>
-            <p className="text-[12px] text-gray-400 dark:text-white/30 mb-5">
-              Registra el dinero con que se abre la caja hoy (fondo de cambio)
-            </p>
-            <OpenCashForm onConfirm={handleCashOpen} onCancel={() => setShowOpen(false)} />
-          </div>
-        </div>
+        <Modal title="Apertura de caja" subtitle="Dinero con que se abre la caja hoy (fondo de cambio)"
+          onClose={() => setShowOpen(false)} size="max-w-sm">
+          <OpenCashForm onConfirm={handleCashOpen} onCancel={() => setShowOpen(false)} />
+        </Modal>
       )}
 
       {selectedSale && (
@@ -639,6 +609,7 @@ export default function Treasury() {
       {showClose && (
         <CashCloseModal
           expectedCash={expectedCash}
+          previousClose={closedToday}
           onConfirm={handleCashClose}
           onCancel={() => setShowClose(false)}
         />

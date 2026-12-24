@@ -5,7 +5,7 @@ import { logout } from '../../firebase/auth'
 import { useGlobalSearch } from '../../hooks/useGlobalSearch'
 import GlobalSearch from '../GlobalSearch'
 
-export default function Topbar() {
+export default function Topbar({ onMenu }) {
   const { theme, toggle }  = useTheme()
   const { user }           = useAuth()
   const search             = useGlobalSearch()
@@ -21,17 +21,24 @@ export default function Topbar() {
 
   return (
     <>
-      <header className="h-[54px] flex items-center justify-between px-6
+      <header className="h-[54px] flex items-center justify-between px-3 md:px-6
         bg-white/5 dark:bg-white/[0.03]
         border-b border-black/[0.07] dark:border-white/[0.07]
-        backdrop-blur-sm shrink-0 gap-4">
+        backdrop-blur-sm shrink-0 gap-2 md:gap-4">
 
         {/* Logo */}
-        <div className="flex items-center shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          <button onClick={onMenu} aria-label="Abrir menú"
+            className="md:hidden w-9 h-9 flex items-center justify-center rounded-lg
+              text-gray-600 dark:text-white/60 bg-black/[0.04] dark:bg-white/[0.05]">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="M2 4h12M2 8h12M2 12h12"/>
+            </svg>
+          </button>
           <img
             src="/logo.png"
             alt="Punto & Papel"
-            className="h-10 w-auto max-w-[160px] object-contain
+            className="hidden sm:block h-10 w-auto max-w-[160px] object-contain
               dark:brightness-0 dark:invert
               transition-all duration-200"
           />
@@ -52,8 +59,8 @@ export default function Topbar() {
             <circle cx="6.5" cy="6.5" r="4.5"/>
             <path d="M10.5 10.5L14 14"/>
           </svg>
-          <span className="flex-1 text-left">Buscar en toda la app...</span>
-          <kbd className="px-1.5 py-0.5 rounded text-[10px] font-medium
+          <span className="flex-1 text-left truncate">Buscar<span className="hidden sm:inline"> en toda la app</span>...</span>
+          <kbd className="hidden md:block px-1.5 py-0.5 rounded text-[10px] font-medium
             bg-black/[0.06] dark:bg-white/[0.08]
             border border-black/[0.1] dark:border-white/[0.12]
             text-gray-400 dark:text-white/25">
@@ -134,6 +141,7 @@ export default function Topbar() {
         setTerm={search.setTerm}
         results={search.results}
         loading={search.loading}
+        error={search.error}
         totalResults={search.totalResults}
       />
     </>

@@ -2,6 +2,10 @@
 // Usado por Purchases.jsx (orden manual) e ImportPedidoModal.jsx (importar PDF),
 // para no duplicar esta UI en dos lugares.
 
+import ProductPicker from '../components/ProductPicker'
+import { fmt } from '../lib/format'
+import { suggestPrice } from '../lib/pricing'
+
 export const CATEGORIES = [
   'Fotocopias', 'Impresión', 'Cuadernos', 'Lápices y escritura',
   'Archivadores', 'Papelería', 'Artículos de oficina', 'Servicios', 'Otros',
@@ -25,12 +29,63 @@ export const emptyItem = () => ({
   subtotal:   0,
 })
 
+// Datos que se heredan de un producto del inventario. El producto guarda el
+// costo por UNIDAD, pero la orden se escribe por paquete.
+const fromProduct = (prod) => {
+  const packSize = prod.unitsPerPackage > 0 ? prod.unitsPerPackage : 1
+  const cost     = (prod.cost || 0) * packSize
+  return {
+    mode: 'existing', productId: prod.id, name: prod.name, packSize,
+    unitCost: cost, baseUnitCost: cost,
+    costNeto:  prod.costNeto ? prod.costNeto * packSize : Math.round(cost / 1.19),
+    salePrice: prod.price || 0,
+    category:  prod.category || '',
+  }
+}
+
+// Ítem para pedir `units` unidades de un producto, en paquetes completos
+export const itemFromProduct = (prod, units) => {
+  const base = { ...emptyItem(), ...fromProduct(prod) }
+  const qty  = Math.ceil(units / base.packSize)
+  return { ...base, qty, subtotal: qty * base.unitCost }
+}
+
+// Primer problema que impide guardar la orden, en palabras (o '' si está bien)
+export function orderProblem(supplier, items) {
+  if (!String(supplier || '').trim()) return 'Falta elegir el proveedor.'
+  if (items.length === 0) return 'Agrega al menos un producto.'
+  for (const [i, item] of items.entries()) {
+    const label = item.name || `el producto ${i + 1}`
+    if (item.mode === 'existing' && !item.productId) return `Falta elegir ${label}.`
+    if (!item.name?.trim()) return `Falta el nombre de ${label}.`
+    if (!(Number(item.qty) > 0)) return `Falta la cantidad de ${label}.`
+  }
+  return ''
+}
+
+// Lo que se guarda de cada fila en la compra
+export const toPurchaseItems = (items) => items.map((i) => ({
+  productId: i.productId || null,
+  name:      i.name,
+  qty:       Number(i.qty),
+  packSize:  Number(i.packSize) || 1,
+  unitCost:  Number(i.unitCost),
+  baseUnitCost: Number(i.baseUnitCost) || Number(i.unitCost),
+  costNeto:  Number(i.costNeto) || 0,
+  salePrice: Number(i.salePrice),
+  category:  i.category,
+  barcode:   i.barcode,
+  minStock:  Number(i.minStock) || 5,
+  subtotal:  i.subtotal,
+  isNew:     i.mode === 'new',
+}))
+
 // El prorrateo de envío vive en lib/proration.js porque lo usa también la capa
 // de datos (firebase/purchases.js, al recalcular una compra ya guardada).
 // Se reexporta desde aquí para no romper los imports existentes.
 export { prorateShipping } from '../lib/proration'
 
-export function ItemRow({ item, products, onChange, onRemove }) {
+export function ItemRow({ item, products, targetMargin, onChange, onRemove }) {
   const update = (field, value) => {
     const updated = { ...item, [field]: value }
 
@@ -44,17 +99,8 @@ export function ItemRow({ item, products, onChange, onRemove }) {
     // Si cambia el producto existente, rellena los datos
     if (field === 'productId') {
       const prod = products.find((p) => p.id === value)
-      if (prod) {
-        updated.name         = prod.name
-        updated.unitCost     = prod.cost || 0
-        updated.baseUnitCost = prod.cost || 0
-        updated.costNeto     = prod.costNeto || Math.round((prod.cost || 0) / 1.19)
-        updated.salePrice    = prod.price || 0
-        updated.category     = prod.category || ''
-        updated.packSize     = prod.unitsPerPackage || 1
-      } else {
-        updated.name = ''
-      }
+      if (prod) Object.assign(updated, fromProduct(prod))
+      else updated.name = ''
     }
 
     // Al cambiar el costo con IVA a mano, ese pasa a ser el nuevo costo base
@@ -105,14 +151,7 @@ export function ItemRow({ item, products, onChange, onRemove }) {
 
       {/* Selección de producto existente */}
       {item.mode === 'existing' && (
-        <select value={item.productId} onChange={(e) => update('productId', e.target.value)} className={inputCls}>
-          <option value="">Seleccionar producto del inventario...</option>
-          {products.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} — Stock actual: {p.stock}
-            </option>
-          ))}
-        </select>
+        <ProductPicker products={products} value={item.productId} onChange={(id) => update('productId', id)} />
       )}
 
       {/* Campos para producto nuevo */}
@@ -132,7 +171,7 @@ export function ItemRow({ item, products, onChange, onRemove }) {
       )}
 
       {/* Campos comunes: cantidad, empaque, costo y precio de venta */}
-      <div className="grid grid-cols-5 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
         <div className="flex flex-col gap-0.5">
           <label className="text-[10px] text-gray-400 dark:text-white/30 uppercase tracking-wide">Cantidad *</label>
           <input type="number" min="1" value={item.qty}
@@ -171,6 +210,16 @@ export function ItemRow({ item, products, onChange, onRemove }) {
         </p>
       )}
 
+      {(() => {
+        const suggested = suggestPrice(item.unitCost / (item.packSize || 1), targetMargin)
+        return suggested > 0 && suggested !== item.salePrice && (
+          <button type="button" onClick={() => update('salePrice', suggested)}
+            className="self-end text-[11px] font-medium text-indigo-500 dark:text-indigo-400 hover:text-indigo-600">
+            Usar precio sugerido {fmt(suggested)} ({targetMargin}% de margen)
+          </button>
+        )
+      })()}
+
       {/* Subtotal */}
       {item.subtotal > 0 && (
         <div className="flex justify-between items-center text-[11px]">
@@ -194,6 +243,3 @@ export function ItemRow({ item, products, onChange, onRemove }) {
     </div>
   )
 }
-
-const fmt = (n) =>
-  new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n)

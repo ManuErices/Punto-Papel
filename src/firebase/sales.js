@@ -1,9 +1,11 @@
 import {
-  collection, doc,
+  collection, doc, getDoc, onSnapshot,
   getDocs, query, where, orderBy, serverTimestamp,
   Timestamp, runTransaction,
 } from 'firebase/firestore'
 import { db } from './config'
+import { logMove } from './stockMoves'
+import { salePayments } from '../lib/payments'
 
 const COL      = 'sales'
 const COL_CASH = 'cashflow'
@@ -12,10 +14,12 @@ const COL_PROD = 'products'
 // Ítems que no descuentan stock: servicios rápidos, anillado, o sin productId
 const isStockItem = (item) => !!item.productId && !item.isService
 
-export const createSale = async ({ items, total, subtotal, discount, paymentMethod, userId, receipt }) => {
+// `payments` = [{ method, amount }]. Con más de uno es un pago mixto.
+export const createSale = async ({ items, total, subtotal, discount, payments, userId, receipt }) => {
   const receiptNumber = receipt || Date.now()
   const saleRef = doc(collection(db, COL))
-  const cashRef = doc(collection(db, COL_CASH))
+  const paymentMethod = payments.length > 1 ? 'mixed' : payments[0].method
+  const saleNumber    = String(receiptNumber).slice(-6)
 
   // Todo en UNA transacción: stock + venta + ingreso en caja.
   // Si algo falla, no queda nada a medias (ni stock descontado sin venta, ni venta sin caja).
@@ -53,6 +57,10 @@ export const createSale = async ({ items, total, subtotal, discount, paymentMeth
     stockItems.forEach((item, idx) => {
       const currentStock = snaps[idx].data().stock ?? 0
       tx.update(doc(db, COL_PROD, item.productId), { stock: currentStock - item.qty })
+      logMove(tx, item.productId, {
+        type: 'venta', delta: -item.qty, after: currentStock - item.qty,
+        reason: `Venta #${saleNumber}`, userId,
+      })
     })
     tx.set(saleRef, {
       items:        itemsWithSnapshot,
@@ -60,6 +68,7 @@ export const createSale = async ({ items, total, subtotal, discount, paymentMeth
       subtotal:     subtotal || total,
       discount:     discount || 0,
       paymentMethod,
+      payments,
       userId,
       receipt:      receiptNumber,
       status:       'completed',
@@ -68,15 +77,17 @@ export const createSale = async ({ items, total, subtotal, discount, paymentMeth
       voidedBy:     null,
       createdAt:    serverTimestamp(),
     })
-    tx.set(cashRef, {
+    // Un ingreso por medio de pago, para que el cierre de caja cuente solo la
+    // parte que entró en efectivo
+    payments.forEach(({ method, amount }) => tx.set(doc(collection(db, COL_CASH)), {
       type:          'in',
-      amount:        total,
-      concept:       `Venta #${String(receiptNumber).slice(-6)}`,
+      amount,
+      concept:       `Venta #${saleNumber}`,
       saleId:        saleRef.id,
-      paymentMethod, // para desglosar caja por medio de pago
+      paymentMethod: method,
       userId,
       createdAt:     serverTimestamp(),
-    })
+    }))
   })
 
   return saleRef
@@ -84,7 +95,6 @@ export const createSale = async ({ items, total, subtotal, discount, paymentMeth
 
 export const voidSale = async ({ saleId, reason, userId }) => {
   const saleDocRef = doc(db, COL, saleId)
-  const cashRef    = doc(collection(db, COL_CASH))
 
   await runTransaction(db, async (tx) => {
     // Lecturas primero
@@ -97,9 +107,12 @@ export const voidSale = async ({ saleId, reason, userId }) => {
     const snaps = await Promise.all(stockItems.map((i) => tx.get(doc(db, COL_PROD, i.productId))))
 
     // Escrituras: devolver stock, marcar anulada, egreso en caja
+    const concept = `Anulación venta #${String(sale.receipt || saleId).slice(-6)} · ${reason}`
     stockItems.forEach((item, idx) => {
       if (!snaps[idx].exists()) return
-      tx.update(doc(db, COL_PROD, item.productId), { stock: (snaps[idx].data().stock ?? 0) + item.qty })
+      const after = (snaps[idx].data().stock ?? 0) + item.qty
+      tx.update(doc(db, COL_PROD, item.productId), { stock: after })
+      logMove(tx, item.productId, { type: 'anulacion', delta: item.qty, after, reason: concept, userId })
     })
     tx.update(saleDocRef, {
       status:     'void',
@@ -107,15 +120,15 @@ export const voidSale = async ({ saleId, reason, userId }) => {
       voidedAt:   serverTimestamp(),
       voidedBy:   userId,
     })
-    tx.set(cashRef, {
+    salePayments(sale).forEach(({ method, amount }) => tx.set(doc(collection(db, COL_CASH)), {
       type:          'out',
-      amount:        sale.total,
-      concept:       `Anulación venta #${String(sale.receipt || saleId).slice(-6)} · ${reason}`,
+      amount,
+      concept,
       saleId,
-      paymentMethod: sale.paymentMethod || null, // para que el cierre sepa si sale del efectivo
+      paymentMethod: method, // para que el cierre sepa si sale del efectivo
       userId,
       createdAt:     serverTimestamp(),
-    })
+    }))
   })
 }
 
@@ -157,4 +170,22 @@ export const getAllSalesByRange = async (from, to) => {
     )
   )
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+}
+
+// Ventas de hoy en vivo (sin anuladas)
+export const subscribeSalesToday = (cb, onError) => {
+  const start = new Date(); start.setHours(0, 0, 0, 0)
+  return onSnapshot(
+    query(collection(db, COL),
+      where('createdAt', '>=', Timestamp.fromDate(start)),
+      orderBy('createdAt', 'desc')
+    ),
+    (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((s) => s.status !== 'void')),
+    onError
+  )
+}
+
+export const getSale = async (id) => {
+  const snap = await getDoc(doc(db, COL, id))
+  return snap.exists() ? { id: snap.id, ...snap.data() } : null
 }

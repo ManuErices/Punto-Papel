@@ -1,17 +1,32 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { login } from '../firebase/auth'
+import { login, resetPassword } from '../firebase/auth'
 
 export default function Login() {
   const [email, setEmail]       = useState('')
   const [password, setPassword] = useState('')
   const [error, setError]       = useState('')
   const [loading, setLoading]   = useState(false)
+  const [showPass, setShowPass] = useState(false)
+  const [info, setInfo]         = useState('')
   const navigate                = useNavigate()
+
+  const handleReset = async () => {
+    setError(''); setInfo('')
+    if (!email.trim()) { setError('Escribe tu correo arriba y vuelve a presionar "Olvidé mi contraseña"'); return }
+    try {
+      await resetPassword(email.trim())
+      // Mismo mensaje exista o no la cuenta, para no revelar qué correos hay
+      setInfo('Si el correo está registrado, te llegará un enlace para crear una contraseña nueva. Revisa también el spam.')
+    } catch (err) {
+      if (err.code === 'auth/user-not-found') setInfo('Si el correo está registrado, te llegará un enlace para crear una contraseña nueva. Revisa también el spam.')
+      else setError(err.code === 'auth/invalid-email' ? 'Ese correo no es válido' : 'No se pudo enviar el correo. Intenta de nuevo.')
+    }
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    setError('')
+    setError(''); setInfo('')
     setLoading(true)
     try {
       await login(email, password)
@@ -26,6 +41,9 @@ export default function Login() {
           break
         case 'auth/too-many-requests':
           setError('Demasiados intentos. Espera unos minutos.')
+          break
+        case 'auth/network-request-failed':
+          setError('Sin conexión a internet. Revisa la red e intenta de nuevo.')
           break
         default:
           setError('Error al iniciar sesión: ' + err.message)
@@ -75,11 +93,17 @@ export default function Login() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] uppercase tracking-widest text-white/40">
-                Contraseña
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] uppercase tracking-widest text-white/40">
+                  Contraseña
+                </label>
+                <button type="button" onClick={() => setShowPass((v) => !v)}
+                  className="text-[11px] text-white/50 hover:text-white/80">
+                  {showPass ? 'Ocultar' : 'Mostrar'}
+                </button>
+              </div>
               <input
-                type="password"
+                type={showPass ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -97,6 +121,12 @@ export default function Login() {
               </p>
             )}
 
+            {info && (
+              <p className="text-[12px] text-emerald-300 bg-emerald-500/10 rounded-lg px-3 py-2">
+                {info}
+              </p>
+            )}
+
             <button
               type="submit"
               disabled={loading || !email || !password}
@@ -106,6 +136,10 @@ export default function Login() {
               style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}
             >
               {loading ? 'Ingresando...' : 'Ingresar'}
+            </button>
+            <button type="button" onClick={handleReset}
+              className="text-[12px] text-white/50 hover:text-white/80">
+              Olvidé mi contraseña
             </button>
 
           </form>

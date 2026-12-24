@@ -1,3 +1,102 @@
+import { useEffect } from 'react'
+
+export const inputCls = `h-9 rounded-lg px-3 text-[13px] bg-black/[0.04] dark:bg-white/[0.05]
+  border border-black/[0.08] dark:border-white/[0.08] text-gray-900 dark:text-white
+  placeholder:text-gray-400 dark:placeholder:text-white/25
+  focus:outline-none focus:ring-2 focus:ring-indigo-500/30`
+
+export const GRADIENT = { background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }
+
+// Ventana sobre la pantalla. Esc y el clic afuera la cierran, salvo que
+// `locked` lo impida (por ejemplo con datos escritos o guardando).
+export function Modal({ title, subtitle, onClose, locked = false, size = 'max-w-md', children }) {
+  useEffect(() => {
+    const handler = (e) => { if (e.key === 'Escape' && !locked) onClose() }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [onClose, locked])
+
+  return (
+    <div role="dialog" aria-label={title}
+      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto"
+      style={{ background: 'rgba(0,0,0,0.7)' }}
+      onMouseDown={(e) => { if (e.target === e.currentTarget && !locked) onClose() }}>
+      <div className={`w-full ${size} my-auto bg-white dark:bg-[#141420] rounded-2xl border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-6`}>
+        <div className="flex items-start justify-between gap-3 mb-4">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-gray-900 dark:text-white">{title}</h2>
+            {subtitle && <p className="text-[12px] text-gray-400 dark:text-white/30 mt-0.5">{subtitle}</p>}
+          </div>
+          <button onClick={onClose} aria-label="Cerrar"
+            className="shrink-0 text-lg leading-none text-gray-400 hover:text-gray-600 dark:hover:text-white/70">×</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+// Aviso de una línea: 'error' | 'warn' | 'ok'
+export function Notice({ variant = 'warn', children, className = '' }) {
+  const styles = {
+    error: 'bg-red-500/10 border-red-500/20 text-red-600 dark:text-red-400',
+    warn:  'bg-amber-500/[0.08] border-amber-500/20 text-amber-600 dark:text-amber-400',
+    ok:    'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400',
+  }
+  return (
+    <div role={variant === 'error' ? 'alert' : 'status'}
+      className={`px-3 py-2.5 rounded-xl border text-[12px] ${styles[variant]} ${className}`}>
+      {children}
+    </div>
+  )
+}
+
+export function Spinner({ className = 'py-12' }) {
+  return (
+    <div className={`flex items-center justify-center ${className}`}>
+      <div className="w-5 h-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
+    </div>
+  )
+}
+
+export function Stat({ label, value, hint, gradient }) {
+  return (
+    <div className="rounded-2xl p-4" style={{ background: gradient }}>
+      <p className="text-[10px] uppercase tracking-widest text-white/50 mb-2">{label}</p>
+      <p className="text-[20px] font-semibold text-white tracking-tight tabular-nums">{value}</p>
+      {hint && <p className="text-[10px] text-white/60 mt-1">{hint}</p>}
+    </div>
+  )
+}
+
+export function Field({ label, children, className = '' }) {
+  return (
+    <label className={`flex flex-col gap-1 ${className}`}>
+      <span className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-white/40">{label}</span>
+      {children}
+    </label>
+  )
+}
+
+// Grupo de botones para elegir una opción
+export function Chips({ options, value, onChange }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {options.map((o) => (
+        <button key={o.key} type="button" onClick={() => onChange(o.key)} aria-pressed={value === o.key}
+          className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all border ${
+            value === o.key
+              ? 'text-white border-transparent'
+              : 'bg-black/[0.04] dark:bg-white/[0.04] text-gray-600 dark:text-white/50 border-black/[0.08] dark:border-white/[0.08] hover:bg-black/[0.07]'
+          }`}
+          style={value === o.key ? GRADIENT : {}}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 // MetricCard
 export function MetricCard({ label, value, delta, deltaPositive, gradient, icon }) {
   return (

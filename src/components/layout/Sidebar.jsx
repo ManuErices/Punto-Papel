@@ -1,6 +1,8 @@
 import { NavLink } from 'react-router-dom'
 import { useState, useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
 import { getLowStockProducts } from '../../firebase/products'
+import { useAuth } from '../../context/AuthContext'
 
 const NAV = [
   {
@@ -14,45 +16,63 @@ const NAV = [
     section: 'Gestión',
     items: [
       { to: '/inventario',   label: 'Inventario',   icon: <IconInventory /> },
-      { to: '/compras',      label: 'Compras',       icon: <IconPurchases /> },
-      { to: '/proveedores',  label: 'Proveedores',  icon: <IconSuppliers /> },
+      { to: '/compras',      label: 'Compras',       icon: <IconPurchases />, admin: true },
+      { to: '/proveedores',  label: 'Proveedores',  icon: <IconSuppliers />, admin: true },
       { to: '/tesoreria',    label: 'Tesorería',     icon: <IconTreasury /> },
     ],
   },
   {
     section: 'SII',
     items: [
-      { to: '/importar-sii', label: 'Importar SII', icon: <IconSII /> },
+      { to: '/importar-sii', label: 'Importar SII', icon: <IconSII />, admin: true },
     ],
   },
   {
     section: 'Análisis',
     items: [
-      { to: '/reportes', label: 'Reportes', icon: <IconReports /> },
+      { to: '/reportes', label: 'Reportes', icon: <IconReports />, admin: true },
+    ],
+  },
+  {
+    section: 'Ajustes',
+    items: [
+      { to: '/usuarios', label: 'Usuarios', icon: <IconSuppliers />, admin: true },
     ],
   },
 ]
 
-export default function Sidebar() {
+export default function Sidebar({ open, onNavigate }) {
+  const { isAdmin } = useAuth()
+  const { pathname } = useLocation()
   const [lowStockCount, setLowStockCount] = useState(0)
 
+  // Se vuelve a contar al cambiar de pantalla, como máximo una vez cada 5 minutos
+  const [checkedAt, setCheckedAt] = useState(0)
   useEffect(() => {
+    if (Date.now() - checkedAt < 5 * 60 * 1000) return
+    setCheckedAt(Date.now())
     getLowStockProducts().then((items) => setLowStockCount(items.length)).catch(() => {})
-  }, [])
+  }, [pathname])
+
+  const nav = NAV
+    .map((s) => ({ ...s, items: s.items.filter((i) => isAdmin || !i.admin) }))
+    .filter((s) => s.items.length > 0)
 
   return (
-    <aside className="w-[200px] shrink-0 flex flex-col
-      bg-white dark:bg-white/[0.02]
+    <>
+    {open && <div onClick={onNavigate} className="md:hidden fixed inset-0 top-[54px] z-30 bg-black/50" />}
+    <aside className={`w-[220px] md:w-[200px] shrink-0 flex-col overflow-y-auto
+      bg-white dark:bg-[#111119] md:dark:bg-white/[0.02]
       border-r border-black/[0.07] dark:border-white/[0.06]
-      py-3 px-2">
-      {NAV.map(({ section, items }) => (
+      py-3 px-2 ${open ? 'flex fixed left-0 top-[54px] bottom-0 z-40' : 'hidden'} md:flex md:static`}>
+      {nav.map(({ section, items }) => (
         <div key={section}>
           <p className="text-[10px] uppercase tracking-widest px-3 py-2 pt-4
             text-gray-400 dark:text-white/25">
             {section}
           </p>
           {items.map(({ to, label, icon }) => (
-            <NavLink key={to} to={to} end={to === '/'}>
+            <NavLink key={to} to={to} end={to === '/'} onClick={onNavigate}>
               {({ isActive }) => (
                 <div className={`flex items-center gap-2.5 px-3 py-2 rounded-lg mb-0.5 text-[13px]
                   transition-all duration-150 cursor-pointer
@@ -87,6 +107,7 @@ export default function Sidebar() {
         </div>
       ))}
     </aside>
+    </>
   )
 }
 
