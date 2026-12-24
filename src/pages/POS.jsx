@@ -35,6 +35,60 @@ function getServiceUnitPrice(service, qty, prices = {}) {
   return prices[service.priceKey] || service.defaultPrice
 }
 
+// Una cantidad escrita a mano nunca pasa de 4 dígitos. Si llega algo más largo
+// es la pistola disparando con el cursor en un campo de cantidad.
+const MAX_QTY_DIGITS = 4
+
+// Montos con los que es probable que paguen: el total redondeado hacia arriba
+// a cada billete (ej: $3.200 → 4.000, 5.000, 10.000, 20.000)
+function suggestedCash(total) {
+  if (total <= 0) return []
+  const montos = [1000, 5000, 10000, 20000].map((b) => Math.ceil(total / b) * b)
+  return [...new Set(montos)].filter((m) => m > total).sort((a, b) => a - b)
+}
+
+// Cantidad editable del carrito. El borrador permite borrar el campo para
+// escribir otro número sin que el ítem desaparezca del carrito.
+function QtyInput({ qty, error, onChange, onDone, onScan }) {
+  const [draft, setDraft] = useState(null)
+  const startQty = useRef(qty)
+
+  const handleChange = (e) => {
+    const v = e.target.value.replace(/\D/g, '')
+    // Se conserva lo tecleado tal cual (aunque el stock limite la cantidad):
+    // si no, no se podría reconocer un código largo de la pistola
+    setDraft(v)
+    if (v.length <= MAX_QTY_DIGITS && Number(v) > 0) onChange(Number(v))
+  }
+
+  const handleKeyDown = (e) => {
+    if (e.key !== 'Enter') return
+    if (draft && draft.length > MAX_QTY_DIGITS) {
+      // Fue la pistola: se devuelve la cantidad original y se procesa el código
+      onChange(startQty.current)
+      onScan(draft)
+    }
+    setDraft(null)
+    onDone()
+  }
+
+  return (
+    <input type="text" inputMode="numeric" aria-label="Cantidad"
+      value={draft ?? String(qty)}
+      onFocus={(e) => { startQty.current = qty; e.target.select() }}
+      onChange={handleChange}
+      onKeyDown={handleKeyDown}
+      onBlur={() => {
+        if (draft && draft.length > MAX_QTY_DIGITS) onChange(startQty.current)
+        setDraft(null)
+      }}
+      className={`w-11 h-7 rounded-lg text-[13px] font-medium text-center tabular-nums
+        bg-black/[0.04] dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.08]
+        focus:outline-none focus:ring-1 focus:ring-indigo-500/30
+        ${error ? 'text-red-500' : 'text-gray-900 dark:text-white'}`} />
+  )
+}
+
 function Tooltip({ text }) {
   return (
     <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full
@@ -63,6 +117,13 @@ function QuickServiceModal({ service, prices, onAdd, onClose }) {
   const total   = qtyNum * price
   const isBulk  = !!service.bulkPrice && qtyNum >= BULK_MIN_QTY
 
+  const handleAdd = () => {
+    if (qtyNum <= 0) return
+    if (qty.length > MAX_QTY_DIGITS) { setQty(''); return } // disparo de la pistola
+    onAdd(service, qtyNum)
+    onClose()
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.7)' }}
@@ -84,6 +145,7 @@ function QuickServiceModal({ service, prices, onAdd, onClose }) {
           <div className="flex flex-col gap-1">
             <label className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-white/40">Cantidad</label>
             <input type="number" min="1" value={qty} onChange={(e) => setQty(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
               autoFocus placeholder="Ej: 10"
               className="h-10 rounded-xl px-3 text-[15px] font-medium text-center
                 bg-black/[0.04] dark:bg-white/[0.05]
@@ -106,7 +168,7 @@ function QuickServiceModal({ service, prices, onAdd, onClose }) {
                 border border-black/[0.08] dark:border-white/[0.08]">
               Cancelar
             </button>
-            <button onClick={() => { if (qty && Number(qty) > 0) { onAdd(service, qtyNum); onClose() }}}
+            <button onClick={handleAdd}
               disabled={!qty || Number(qty) <= 0}
               className="flex-1 h-9 rounded-xl text-[12px] font-medium text-white disabled:opacity-40"
               style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
@@ -165,6 +227,14 @@ function AnilladoModal({ config, onAdd, onClose, onOpenConfig }) {
     onClose()
   }
 
+  const handleEnter = (e) => {
+    if (e.key !== 'Enter') return
+    // Disparo de la pistola sobre un campo de cantidad: no agregar
+    if (booklets.length > MAX_QTY_DIGITS) { setBooklets('1'); return }
+    if (pages.length > MAX_QTY_DIGITS) { setPages(''); return }
+    handleAdd()
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.7)' }}
@@ -191,6 +261,7 @@ function AnilladoModal({ config, onAdd, onClose, onOpenConfig }) {
               Cuadernillos <span className="normal-case text-gray-400 dark:text-white/25">(copias a anillar)</span>
             </label>
             <input type="number" min="1" value={booklets} onChange={(e) => setBooklets(e.target.value)}
+              onKeyDown={handleEnter}
               autoFocus placeholder="Ej: 1"
               className="h-10 rounded-xl px-3 text-[15px] font-medium text-center
                 bg-black/[0.04] dark:bg-white/[0.05]
@@ -205,6 +276,7 @@ function AnilladoModal({ config, onAdd, onClose, onOpenConfig }) {
                 Hojas <span className="normal-case text-gray-400 dark:text-white/25">c/u</span>
               </label>
               <input type="number" min="1" value={pages} onChange={(e) => setPages(e.target.value)}
+                onKeyDown={handleEnter}
                 placeholder="Ej: 50"
                 className="h-10 rounded-xl px-3 text-[15px] font-medium text-center
                   bg-black/[0.04] dark:bg-white/[0.05]
@@ -516,6 +588,7 @@ export default function POS() {
   const [loading, setLoading]             = useState(false)
   const [receipt, setReceipt]             = useState(null)
   const [notFound, setNotFound]           = useState(false)
+  const [notice, setNotice]               = useState('') // aviso al agregar (sin stock, sin precio...)
   const [globalDiscount, setGDiscount]    = useState(0)
   const [scannerActive, setScannerActive] = useState(true)
   const [checkoutError, setCheckoutError] = useState('')
@@ -533,6 +606,12 @@ export default function POS() {
   })
   const barcodeRef = useRef(null)
   const searchRef  = useRef(null)
+  const checkingOut = useRef(false) // evita cobrar dos veces con doble clic o F9 repetido
+  const keysRef     = useRef({})    // versión vigente de lo que usan los atajos
+
+  // Devuelve el cursor al lector: si queda en un botón, el Enter que manda la
+  // pistola al final del código volvería a apretar ese botón
+  const focusScanner = () => { if (scannerActive) setTimeout(() => barcodeRef.current?.focus(), 50) }
 
   useEffect(() => {
     const loadAll = async () => {
@@ -558,7 +637,9 @@ export default function POS() {
   useEffect(() => {
     if (!scannerActive) return
     const handleClick = (e) => {
-      if (['INPUT','BUTTON','SELECT','TEXTAREA'].includes(e.target.tagName)) return
+      // closest: el clic suele caer en el texto de adentro del botón. Con una
+      // ventana abierta el cursor se queda en ella.
+      if (keysRef.current.modalOpen || e.target.closest('input,button,select,textarea')) return
       barcodeRef.current?.focus()
     }
     document.addEventListener('click', handleClick)
@@ -567,8 +648,15 @@ export default function POS() {
 
   useEffect(() => {
     const handler = (e) => {
+      const { closeModal, modalOpen, checkout } = keysRef.current
+      if (e.key === 'F9' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
+        e.preventDefault()
+        if (!e.repeat && !modalOpen) checkout()
+        return
+      }
       if (e.key === 'Escape') {
-        setSearch(''); setBarcode(''); setNotFound(false); setCheckoutError('')
+        if (modalOpen) { closeModal(); return }
+        setNotice(''); setSearch(''); setBarcode(''); setNotFound(false); setCheckoutError('')
         barcodeRef.current?.focus()
       }
       if (e.key === 'F2') { e.preventDefault(); searchRef.current?.focus() }
@@ -585,7 +673,18 @@ export default function POS() {
     : []
 
   const addToCart = useCallback((product) => {
-    if (product.stock <= 0) return
+    if (product.stock <= 0) {
+      setNotice(`"${product.name}" no tiene stock. Si lo tienes en la mano, corrige el stock en Inventario.`)
+      return
+    }
+    const enCarrito = cart.find((i) => i.productId === product.id)
+    setNotice(
+      enCarrito && enCarrito.qty >= product.stock
+        ? `Ya están en el carrito las ${product.stock} unidades disponibles de "${product.name}".`
+        : !product.price
+          ? `"${product.name}" no tiene precio de venta: se cobraría en $0.`
+          : ''
+    )
     setCheckoutError('')
     setCart((prev) => {
       const existing = prev.find((i) => i.productId === product.id)
@@ -611,7 +710,7 @@ export default function POS() {
     })
     setSearch(''); setBarcode(''); setNotFound(false)
     if (scannerActive) setTimeout(() => barcodeRef.current?.focus(), 50)
-  }, [scannerActive])
+  }, [scannerActive, cart])
 
   // Agregar servicio rápido al carrito (sin productId — no descuenta stock)
   // El precio unitario se recalcula con la cantidad total de la línea
@@ -672,18 +771,42 @@ export default function POS() {
     setShowAnilladoConfig(false)
   }
 
-  const handleBarcode = async (e) => {
-    if (e.key !== 'Enter') return
+  const scanCode = async (code) => {
+    // Se limpia antes de consultar para no borrar el código siguiente si se
+    // escanea rápido, y se cierra el comprobante de la venta anterior
+    setBarcode(''); setNotice(''); setNotFound(false); setReceipt(null)
+    try {
+      const product = await getProductByBarcode(code)
+      if (product) { addToCart(product); return }
+      setNotFound(true); setSearch(code)
+      // Queda seleccionado para que el próximo código lo reemplace
+      setTimeout(() => { searchRef.current?.focus(); searchRef.current?.select() }, 50)
+    } catch (err) {
+      console.error(err)
+      setNotice('No se pudo buscar el código. Revisa la conexión e intenta de nuevo.')
+    }
+  }
+
+  const handleBarcode = (e) => {
+    if (e.key !== 'Enter' || e.ctrlKey || e.metaKey) return
     const code = barcode.trim()
-    if (!code) return
-    const product = await getProductByBarcode(code)
-    if (product) addToCart(product)
-    else { setNotFound(true); setSearch(code); searchRef.current?.focus() }
-    setBarcode('')
+    if (code) scanCode(code)
+  }
+
+  // Enter en el buscador: agrega si quedó un solo resultado. Si es un código
+  // (la pistola disparó con el cursor aquí), se trata como escaneo.
+  const handleSearchKey = (e) => {
+    if (e.key !== 'Enter' || e.ctrlKey || e.metaKey) return
+    const text = search.trim()
+    if (/^\d{6,}$/.test(text)) { setSearch(''); scanCode(text) }
+    else if (filteredProducts.length === 1) addToCart(filteredProducts[0])
   }
 
   const updateQty = (productId, qty) => {
     setCheckoutError('')
+    const actual = cart.find((i) => i.productId === productId)
+    setNotice(actual && !actual.isService && qty > actual.stock
+      ? `Solo quedan ${actual.stock} unidades de "${actual.name}".` : '')
     if (qty <= 0) { setCart((prev) => prev.filter((i) => i.productId !== productId)); return }
     setCart((prev) => prev.map((i) => {
       if (i.productId !== productId) return i
@@ -713,12 +836,16 @@ export default function POS() {
   const stockErrors    = cart.filter((i) => !i.isService && i.qty > i.stock)
 
   const handleCheckout = async () => {
-    if (cart.length === 0) return
-    if (payment === 'cash' && received && Number(received) < total) return
+    if (cart.length === 0 || checkingOut.current) return
+    if (payment === 'cash' && received && Number(received) < total) {
+      setCheckoutError(`Falta ${fmt(shortfall)} para completar el pago`)
+      return
+    }
     if (stockErrors.length > 0) {
       setCheckoutError(`Stock insuficiente: ${stockErrors.map((i) => i.name).join(', ')}`)
       return
     }
+    checkingOut.current = true
     setLoading(true)
     setCheckoutError('')
     try {
@@ -733,18 +860,36 @@ export default function POS() {
         receipt:       receiptNumber,
       })
       const saleData = { receiptNumber, items: cart, subtotal, total, discount: globalDiscount,
-        payment, received: received ? Number(received) : null, change, time: new Date() }
+        payment, received: payment === 'cash' && received ? Number(received) : null, change, time: new Date() }
       setLastSale(saleData)
       setReceipt(saleData)
-      setCart([]); setReceived(''); setGDiscount(0)
+      setCart([]); setReceived(''); setGDiscount(0); setNotice('')
+      // Descontar lo vendido de lo que se muestra en pantalla
+      const sold = new Map(cart.filter((i) => !i.isService).map((i) => [i.productId, i.qty]))
+      const discountSold = (list) => list.map((p) =>
+        sold.has(p.id) ? { ...p, stock: Math.max(0, p.stock - sold.get(p.id)) } : p)
+      setProducts(discountSold); setFavorites(discountSold)
       getSalesToday().then(setTodaySales)
       if (scannerActive) setTimeout(() => barcodeRef.current?.focus(), 200)
     } catch (err) {
       setCheckoutError(err.message || 'Error al procesar la venta. Intenta de nuevo.')
       console.error(err)
     } finally {
+      checkingOut.current = false
       setLoading(false)
     }
+  }
+
+  // Los atajos se registran una sola vez; aquí se les deja siempre lo vigente.
+  // La configuración de anillado no se cierra con Esc para no perder lo escrito.
+  keysRef.current = {
+    checkout:  handleCheckout,
+    modalOpen: !!(receipt || quickService || showAnillado || showAnilladoConfig || showQuote || showHistory),
+    closeModal: () => {
+      setReceipt(null); setQuickService(null); setShowAnillado(false)
+      setShowQuote(false); setShowHistory(false)
+      focusScanner()
+    },
   }
 
   return (
@@ -760,6 +905,10 @@ export default function POS() {
             <span className="text-gray-300 dark:text-white/15">·</span>
             <span className="text-[11px] text-gray-400 dark:text-white/30 flex items-center gap-1.5">
               <KbdHint keys={['Esc']} /> limpiar
+            </span>
+            <span className="text-gray-300 dark:text-white/15">·</span>
+            <span className="text-[11px] text-gray-400 dark:text-white/30 flex items-center gap-1.5">
+              <KbdHint keys={['F9']} /> cobrar
             </span>
           </div>
         </div>
@@ -889,6 +1038,7 @@ export default function POS() {
                 </label>
                 <input ref={searchRef} type="text" value={search}
                   onChange={(e) => { setSearch(e.target.value); setNotFound(false) }}
+                  onKeyDown={handleSearchKey}
                   placeholder="Nombre del producto..."
                   className="h-10 rounded-xl px-3 text-sm w-full bg-black/[0.04] dark:bg-white/[0.05]
                     border border-black/[0.08] dark:border-white/[0.08]
@@ -896,6 +1046,12 @@ export default function POS() {
                     focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
               </div>
             </div>
+
+            {notice && (
+              <p role="alert" className="mt-2 text-[13px] font-medium text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+                {notice}
+              </p>
+            )}
 
             {notFound && (
               <p className="mt-2 text-[12px] text-amber-500 dark:text-amber-400 bg-amber-500/10 rounded-lg px-3 py-2">
@@ -941,7 +1097,7 @@ export default function POS() {
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-1">
                 <h3 className="text-[13px] font-medium text-gray-900 dark:text-white/80">Carrito</h3>
-                <Tooltip text="Ajusta cantidades con + y –." />
+                <Tooltip text="Escribe la cantidad o ajústala con + y –." />
               </div>
               <div className="flex items-center gap-3">
                 {cart.length > 0 && (
@@ -951,7 +1107,7 @@ export default function POS() {
                   </button>
                 )}
                 {cart.length > 0 && (
-                  <button onClick={() => { setCart([]); setCheckoutError('') }}
+                  <button onClick={() => { setCart([]); setReceived(''); setGDiscount(0); setNotice(''); setCheckoutError(''); focusScanner() }}
                     className="text-[11px] text-red-400 hover:text-red-500">
                     Vaciar todo
                   </button>
@@ -968,7 +1124,7 @@ export default function POS() {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-[1fr_80px_80px_90px] gap-2 mb-2">
+                <div className="grid grid-cols-[1fr_104px_72px_90px] gap-2 mb-2">
                   {['Producto','Cant.','Desc. %','Subtotal'].map((h) => (
                     <span key={h} className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-white/25">{h}</span>
                   ))}
@@ -978,7 +1134,7 @@ export default function POS() {
                     const hasStockError = !item.isService && item.qty > item.stock
                     return (
                       <div key={item.productId}
-                        className={`grid grid-cols-[1fr_80px_80px_90px] gap-2 items-center py-2
+                        className={`grid grid-cols-[1fr_104px_72px_90px] gap-2 items-center py-2
                           border-b border-black/[0.05] dark:border-white/[0.05] last:border-none
                           ${hasStockError ? 'bg-red-500/[0.04] rounded-lg px-1' : ''}`}>
                         <div className="min-w-0">
@@ -987,19 +1143,22 @@ export default function POS() {
                           {hasStockError && (
                             <p className="text-[10px] text-red-500 font-medium">Stock insuficiente — disponible: {item.stock}</p>
                           )}
+                          {!item.price && (
+                            <p className="text-[10px] text-red-500 font-medium">Sin precio de venta</p>
+                          )}
                           {!hasStockError && !item.isService && item.stock <= item.minStock && (
                             <span className="text-[10px] text-amber-500">Stock bajo: {item.stock} uds.</span>
                           )}
                         </div>
                         <div className="flex items-center gap-1">
-                          <button onClick={() => updateQty(item.productId, item.qty - 1)}
+                          <button onClick={() => { updateQty(item.productId, item.qty - 1); focusScanner() }}
                             className="w-6 h-6 rounded-lg bg-black/[0.06] dark:bg-white/[0.08]
                               text-gray-600 dark:text-white/60 flex items-center justify-center hover:bg-black/10 text-sm">–</button>
-                          <span className={`text-[13px] font-medium w-5 text-center tabular-nums
-                            ${hasStockError ? 'text-red-500' : 'text-gray-900 dark:text-white'}`}>
-                            {item.qty}
-                          </span>
-                          <button onClick={() => updateQty(item.productId, item.qty + 1)}
+                          <QtyInput qty={item.qty} error={hasStockError}
+                            onChange={(q) => updateQty(item.productId, q)}
+                            onDone={focusScanner}
+                            onScan={scanCode} />
+                          <button onClick={() => { updateQty(item.productId, item.qty + 1); focusScanner() }}
                             disabled={!item.isService && item.qty >= item.stock}
                             className="w-6 h-6 rounded-lg bg-black/[0.06] dark:bg-white/[0.08]
                               text-gray-600 dark:text-white/60 flex items-center justify-center hover:bg-black/10 text-sm disabled:opacity-30">+</button>
@@ -1054,7 +1213,7 @@ export default function POS() {
               <p className="text-[11px] uppercase tracking-widest text-gray-400 dark:text-white/30">Forma de pago</p>
               <div className="flex flex-col gap-1.5">
                 {PAYMENT_METHODS.map((m) => (
-                  <button key={m.key} onClick={() => setPayment(m.key)}
+                  <button key={m.key} onClick={() => { setPayment(m.key); focusScanner() }}
                     className={`h-10 rounded-xl text-sm font-medium transition-all flex items-center justify-between px-4
                       ${payment === m.key
                         ? 'text-white'
@@ -1079,6 +1238,20 @@ export default function POS() {
                     border border-black/[0.08] dark:border-white/[0.08]
                     text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/25
                     focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+                {total > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mt-1">
+                    {[{ label: 'Justo', value: total }, ...suggestedCash(total).map((v) => ({ label: fmt(v), value: v }))].map((o) => (
+                      <button key={o.label} onClick={() => { setReceived(String(o.value)); focusScanner() }}
+                        className={`flex-1 h-9 px-2 rounded-lg text-[12px] font-medium tabular-nums whitespace-nowrap border transition-all ${
+                          Number(received) === o.value
+                            ? 'border-indigo-500/40 text-indigo-600 dark:text-indigo-400 bg-indigo-500/10'
+                            : 'border-black/[0.08] dark:border-white/[0.08] text-gray-600 dark:text-white/60 bg-black/[0.04] dark:bg-white/[0.04] hover:bg-black/[0.07]'
+                        }`}>
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {received && (
                   <div className={`flex items-center justify-between px-3 py-2 rounded-xl mt-1 ${
                     shortfall > 0 ? 'bg-red-500/10' : 'bg-emerald-500/10'
@@ -1160,7 +1333,7 @@ export default function POS() {
           service={quickService}
           prices={servicePrices}
           onAdd={addQuickService}
-          onClose={() => setQuickService(null)}
+          onClose={() => { setQuickService(null); focusScanner() }}
         />
       )}
 
@@ -1169,7 +1342,7 @@ export default function POS() {
         <AnilladoModal
           config={anilladoConfig}
           onAdd={addAnilladoToCart}
-          onClose={() => setShowAnillado(false)}
+          onClose={() => { setShowAnillado(false); focusScanner() }}
           onOpenConfig={() => { setShowAnillado(false); setShowAnilladoConfig(true) }}
         />
       )}
@@ -1234,7 +1407,7 @@ export default function POS() {
         </div>
       )}
 
-      {receipt && <Receipt receipt={receipt} onClose={() => setReceipt(null)} />}
+      {receipt && <Receipt receipt={receipt} onClose={() => { setReceipt(null); focusScanner() }} />}
     </div>
   )
 }

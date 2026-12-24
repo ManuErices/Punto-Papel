@@ -38,9 +38,9 @@ const HELP_CONTENT = {
         items: [
           '1. Escanea el código de barras del producto con el lector',
           '2. Si no tiene código, busca el nombre en el segundo campo',
-          '3. Ajusta la cantidad con los botones + y –',
+          '3. Escribe la cantidad o ajústala con los botones + y –',
           '4. Selecciona cómo paga el cliente (Efectivo, Débito o Transferencia)',
-          '5. Si paga en efectivo, ingresa cuánto te dio para ver el vuelto',
+          '5. Si paga en efectivo, toca el monto que te dio (o escríbelo) para ver el vuelto',
           '6. Haz clic en el botón morado "Cobrar $..."',
           '7. Se abre el comprobante — haz clic en "Imprimir" si el cliente lo pide',
           '8. Para ver las ventas del día, haz clic en "🕐 Ventas hoy" arriba a la derecha',
@@ -50,8 +50,9 @@ const HELP_CONTENT = {
         heading: 'Atajos de teclado',
         items: [
           'F2 — salta al buscador de productos',
-          'Esc — limpia la búsqueda y vuelve al lector',
-          'Enter — busca el código que escribiste',
+          'F9 (o Ctrl + Enter; en Mac ⌘ + Enter) — cobra la venta',
+          'Esc — cierra la ventana abierta, o limpia la búsqueda y vuelve al lector',
+          'Enter — busca el código que escribiste, o agrega el producto si la búsqueda dejó uno solo',
         ],
       },
       {
