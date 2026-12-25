@@ -1,14 +1,12 @@
 import { useState, useRef } from 'react'
-import { createPurchase, receivePurchase, SUPPLIERS } from '../firebase/purchases'
+import { createPurchase, receivePurchase } from '../firebase/purchases'
+import { fmt } from '../lib/format'
 import { extractLayoutText } from '../lib/pdfText'
 import { parseOrderSmart, normalizeName } from '../lib/orderPdfParser'
 import { parseOrderWithAI, applyPriceBasis } from '../firebase/aiOrderParser'
 import { useAuth } from '../context/AuthContext'
 import { Button, Badge } from '../components/ui'
-import { ItemRow, emptyItem, prorateShipping } from './PurchaseItemRow'
-
-const fmt = (n) =>
-  new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n)
+import { ItemRow, emptyItem, prorateShipping, orderProblem, toPurchaseItems } from './PurchaseItemRow'
 
 const FORMAT_LABEL = { embalados: 'Embalados', dimeiggs: 'Dimeiggs', ai: 'Leído con IA' }
 
@@ -43,7 +41,7 @@ function buildItemFromParsed(parsed, format, products) {
     docPrice:     parsed.docPrice ?? unitCost,
     unitCost,
     baseUnitCost: unitCost,
-    costNeto:     match?.costNeto || costNeto,
+    costNeto,
     salePrice:    match?.price || 0,
     category:     match?.category || '',
     barcode:      parsed.code || match?.barcode || '',
@@ -52,7 +50,7 @@ function buildItemFromParsed(parsed, format, products) {
   }
 }
 
-export default function ImportPedidoModal({ products, onClose, onImported }) {
+export default function ImportPedidoModal({ products, supplierOptions, targetMargin, onClose, onImported }) {
   const { user } = useAuth()
   const fileRef = useRef(null)
 
@@ -66,6 +64,7 @@ export default function ImportPedidoModal({ products, onClose, onImported }) {
   const [supplier, setSupplier] = useState('')
   const [notes, setNotes]       = useState('')
   const [saving, setSaving]     = useState(false)
+  const [savedPending, setSavedPending] = useState(false)
   const [rawText, setRawText]   = useState('')
   const [copied, setCopied]     = useState(false)
   const [priceBasis, setPriceBasis]     = useState('iva')
@@ -118,7 +117,10 @@ export default function ImportPedidoModal({ products, onClose, onImported }) {
       setUsedAI(Boolean(result.usedAI))
       setPriceBasis(basis)
       setDocTotal(result.documentTotal ?? null)
-      setItems(parsedItems.map((p) => buildItemFromParsed(p, detected, products)))
+      setItems(prorateShipping(
+        parsedItems.map((p) => buildItemFromParsed(p, detected, products)),
+        result.shippingCost || 0
+      ))
 
       // Con los parsers exactos el proveedor se conoce con certeza. Con la IA
       // solo se usa si logró detectarlo en el PDF: si no, se deja vacío para
@@ -171,55 +173,36 @@ export default function ImportPedidoModal({ products, onClose, onImported }) {
   const docDiff       = docTotal ? docTotal - totalSinEnvio : 0
   const hayDescuadre  = docTotal && Math.abs(docDiff) > 1
 
+  const problem = orderProblem(supplier, items)
+
   const handleImport = async (recibirAhora) => {
-    const invalid = items.find((i) => !i.name && !i.productId)
-    if (invalid) return
-
     setSaving(true)
+    setError('')
     try {
-      const payloadItems = items.map((i) => ({
-        productId: i.productId || null,
-        name:      i.name,
-        qty:       Number(i.qty),
-        packSize:  Number(i.packSize) || 1,
-        unitCost:  Number(i.unitCost),
-        baseUnitCost: Number(i.baseUnitCost) || Number(i.unitCost),
-        costNeto:  Number(i.costNeto) || 0,
-        salePrice: Number(i.salePrice),
-        category:  i.category,
-        barcode:   i.barcode,
-        minStock:  Number(i.minStock) || 5,
-        subtotal:  i.subtotal,
-        isNew:     i.mode === 'new',
-      }))
-
       const ref = await createPurchase({
-        supplier:     supplier || 'Otro',
+        supplier,
         notes,
         shippingCost: Number(shippingCost) || 0,
-        items:        payloadItems,
+        items:        toPurchaseItems(items),
         total:        totalOrder,
         totalNeto,
         parsedWithAI: usedAI,
         userId:       user.uid,
       })
 
+      let result = null
       if (recibirAhora) {
-        // receivePurchase necesita currentStock/newStock por ítem, igual que
-        // en el flujo manual de "Marcar recibido" en Purchases.jsx
-        const receiveItems = payloadItems.map((item) => {
-          const prod       = products.find((p) => p.id === item.productId)
-          const unitsToAdd = item.qty * (item.packSize || 1)
-          return {
-            ...item,
-            currentStock: prod?.stock ?? (item.isNew ? 0 : null),
-            newStock: (prod?.stock ?? 0) + unitsToAdd,
-          }
-        })
-        await receivePurchase(ref.id, receiveItems)
+        try {
+          result = await receivePurchase(ref.id, [], { userId: user.uid })
+        } catch (err) {
+          // La orden ya existe: reintentar desde aquí la duplicaría
+          console.error(err)
+          setSavedPending(true)
+          setError('La orden se guardó, pero no se pudo sumar al stock. Ciérrala y recíbela desde la lista de Compras.')
+          return
+        }
       }
-
-      onImported()
+      onImported(result)
     } catch (err) {
       setError('Error al importar: ' + err.message)
     } finally {
@@ -338,14 +321,14 @@ export default function ImportPedidoModal({ products, onClose, onImported }) {
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="flex flex-col gap-1">
                 <label className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-white/40">Proveedor *</label>
                 <input type="text" list="proveedores-sugeridos" value={supplier}
                   onChange={(e) => setSupplier(e.target.value)}
                   placeholder="Nombre del proveedor" className={fieldCls} />
                 <datalist id="proveedores-sugeridos">
-                  {SUPPLIERS.map((s) => <option key={s} value={s} />)}
+                  {supplierOptions.map((s) => <option key={s} value={s} />)}
                 </datalist>
               </div>
               <div className="flex flex-col gap-1">
@@ -368,6 +351,7 @@ export default function ImportPedidoModal({ products, onClose, onImported }) {
                   key={item._key}
                   item={item}
                   products={products}
+                  targetMargin={targetMargin}
                   onChange={(updated) => updateItem(item._key, updated)}
                   onRemove={() => removeItem(item._key)}
                 />
@@ -393,14 +377,16 @@ export default function ImportPedidoModal({ products, onClose, onImported }) {
               </div>
             )}
 
-            <div className="flex gap-2">
-              <Button onClick={onClose} variant="secondary" className="flex-1" disabled={saving}>
-                Cancelar
+            {problem && <p className="text-[12px] text-amber-600 dark:text-amber-400">{problem}</p>}
+
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => (savedPending ? onImported(null) : onClose())} variant="secondary" className="flex-1" disabled={saving}>
+                {savedPending ? 'Cerrar' : 'Cancelar'}
               </Button>
-              <Button onClick={() => handleImport(false)} variant="secondary" className="flex-1" disabled={saving || !supplier}>
+              <Button onClick={() => handleImport(false)} variant="secondary" className="flex-1" disabled={saving || savedPending || !!problem}>
                 {saving ? 'Guardando...' : 'Importar como pendiente'}
               </Button>
-              <Button onClick={() => handleImport(true)} className="flex-1" disabled={saving || !supplier}>
+              <Button onClick={() => handleImport(true)} className="flex-1" disabled={saving || savedPending || !!problem}>
                 {saving ? 'Guardando...' : 'Importar y sumar a stock'}
               </Button>
             </div>

@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react'
-import { getSuppliers, addSupplier, updateSupplier, deleteSupplier } from '../firebase/suppliers'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { getSuppliers, addSupplier, updateSupplier, deleteSupplier, purchaseBelongsTo } from '../firebase/suppliers'
 import { getPurchases } from '../firebase/purchases'
-import { Card, Button, Badge } from '../components/ui'
-
-const fmt = (n) =>
-  new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n)
+import { Card, Button, Badge, Notice } from '../components/ui'
+import { fmt, plural } from '../lib/format'
+import { matchesSearch, normalize } from '../lib/text'
+import { PURCHASE_STATUS, isOpenPurchase, purchasesTotal } from '../lib/purchaseStatus'
 
 const CATEGORIES = [
   'Útiles escolares', 'Papelería', 'Insumos de impresión',
@@ -12,6 +13,14 @@ const CATEGORIES = [
 ]
 
 const EMPTY = { name: '', contact: '', phone: '', email: '', category: '', notes: '' }
+
+// Número en formato internacional para WhatsApp. En Chile se suele anotar sin
+// el código de país: "9 1234 5678" → "56912345678"
+function whatsappNumber(phone) {
+  const digits = String(phone || '').replace(/\D/g, '').replace(/^0+/, '')
+  if (digits.length === 9 && digits.startsWith('9')) return `56${digits}`
+  return digits.length >= 11 ? digits : null
+}
 
 const INITIALS_COLORS = [
   'linear-gradient(135deg,#6366f1,#8b5cf6)',
@@ -33,10 +42,12 @@ function initials(name) {
 }
 
 export default function Suppliers() {
+  const navigate                      = useNavigate()
+  const [params, setParams]           = useSearchParams()
+  const [formError, setFormError]     = useState('')
   const [suppliers, setSuppliers]     = useState([])
   const [purchases, setPurchases]     = useState([])
   const [search, setSearch]           = useState('')
-  const [selected, setSelected]       = useState(null)
   const [showForm, setShowForm]       = useState(false)
   const [editing, setEditing]         = useState(null)
   const [form, setForm]               = useState(EMPTY)
@@ -44,6 +55,9 @@ export default function Suppliers() {
   const [loading, setLoading]         = useState(true)
   const [loadError, setLoadError]     = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState(null)
+
+  const selected    = suppliers.find((s) => s.id === params.get('id')) || null
+  const setSelected = (s) => setParams(s ? { id: s.id } : {}, { replace: true })
 
   const load = async () => {
     try {
@@ -60,25 +74,19 @@ export default function Suppliers() {
 
   useEffect(() => { load() }, [])
 
-  const filtered = suppliers.filter((s) =>
-    s.name.toLowerCase().includes(search.toLowerCase()) ||
-    s.category?.toLowerCase().includes(search.toLowerCase()) ||
-    s.contact?.toLowerCase().includes(search.toLowerCase())
-  )
+  const filtered = suppliers.filter((s) => matchesSearch(search, s.name, s.category, s.contact, s.rut))
 
   // Stats por proveedor
-  const supplierStats = (supplierId, name) => {
-    const hist = purchases.filter((p) =>
-      p.supplierId === supplierId || p.supplier === name
-    )
-    const total   = hist.reduce((a, p) => a + (p.total || 0), 0)
-    const pending = hist.filter((p) => p.status === 'pendiente').length
+  const supplierStats = (supplier) => {
+    const hist = purchases.filter((p) => purchaseBelongsTo(p, supplier))
+    const total   = purchasesTotal(hist)
+    const pending = hist.filter(isOpenPurchase).length
     const last    = hist[0]?.createdAt?.toDate?.()
     return { total, count: hist.length, pending, last, history: hist }
   }
 
   const openNew = () => {
-    setForm(EMPTY); setEditing(null); setShowForm(true)
+    setForm(EMPTY); setEditing(null); setFormError(''); setShowForm(true)
   }
 
   const openEdit = (s) => {
@@ -86,21 +94,25 @@ export default function Suppliers() {
       name: s.name, contact: s.contact || '', phone: s.phone || '',
       email: s.email || '', category: s.category || '', notes: s.notes || '',
     })
-    setEditing(s.id); setShowForm(true)
+    setEditing(s.id); setFormError(''); setShowForm(true)
   }
 
   const handleSave = async () => {
-    if (!form.name.trim()) return
-    setSaving(true)
+    const data = { ...form, name: form.name.trim() }
+    if (!data.name) return
+    if (suppliers.some((s) => s.id !== editing && normalize(s.name) === normalize(data.name))) {
+      setFormError('Ya existe un proveedor con ese nombre')
+      return
+    }
+    setSaving(true); setFormError('')
     try {
-      if (editing) await updateSupplier(editing, form)
-      else await addSupplier(form)
+      if (editing) await updateSupplier(editing, data, suppliers.find((s) => s.id === editing)?.name)
+      else await addSupplier(data)
       setShowForm(false); setEditing(null)
       await load()
-      if (selected?.id === editing) {
-        const updated = suppliers.find((s) => s.id === editing)
-        if (updated) setSelected({ ...updated, ...form })
-      }
+    } catch (err) {
+      console.error(err)
+      setFormError('No se pudo guardar. Revisa la conexión e intenta de nuevo.')
     } finally { setSaving(false) }
   }
 
@@ -163,7 +175,7 @@ export default function Suppliers() {
           ) : (
             <div className="flex flex-col gap-2">
               {filtered.map((s) => {
-                const stats   = supplierStats(s.id, s.name)
+                const stats   = supplierStats(s)
                 const isActive = selected?.id === s.id
                 return (
                   <button
@@ -257,7 +269,7 @@ export default function Suppliers() {
                       className="text-[11px] text-indigo-500 dark:text-indigo-400 hover:text-indigo-600 transition-colors">
                       Editar
                     </button>
-                    <button onClick={() => { const st = supplierStats(selected.id, selected.name); handleDelete(selected.id, selected.name, st.count > 0) }}
+                    <button onClick={() => { const st = supplierStats(selected); handleDelete(selected.id, selected.name, st.count > 0) }}
                       className="text-[11px] text-red-400 hover:text-red-500 transition-colors">
                       Eliminar
                     </button>
@@ -269,6 +281,7 @@ export default function Suppliers() {
                     ['Contacto',  selected.contact],
                     ['Teléfono',  selected.phone],
                     ['Email',     selected.email],
+                    ['RUT',       selected.rut],
                     ['Notas',     selected.notes],
                   ].filter(([, v]) => v).map(([label, val]) => (
                     <div key={label} className="flex items-start justify-between gap-4">
@@ -278,9 +291,24 @@ export default function Suppliers() {
                   ))}
                 </div>
 
+                <div className="flex flex-wrap gap-2 mt-4">
+                  <Button onClick={() => navigate(`/compras?nueva=${encodeURIComponent(selected.name)}`)}>+ Nueva orden</Button>
+                  {[
+                    whatsappNumber(selected.phone) && ['WhatsApp', `https://wa.me/${whatsappNumber(selected.phone)}`],
+                    selected.phone && ['Llamar', `tel:${selected.phone.replace(/[^\d+]/g, '')}`],
+                    selected.email && ['Correo', `mailto:${selected.email}`],
+                  ].filter(Boolean).map(([label, href]) => (
+                    <a key={label} href={href} {...(label === 'WhatsApp' ? { target: '_blank', rel: 'noreferrer' } : {})}
+                      className="px-3 py-2 rounded-xl text-[12px] font-medium bg-black/[0.04] dark:bg-white/[0.06]
+                        text-gray-700 dark:text-white/70 border border-black/[0.08] dark:border-white/[0.08]">
+                      {label}
+                    </a>
+                  ))}
+                </div>
+
                 {/* Stats */}
                 {(() => {
-                  const stats = supplierStats(selected.id, selected.name)
+                  const stats = supplierStats(selected)
                   return stats.count > 0 ? (
                     <div className="grid grid-cols-3 gap-2 mt-4 pt-4
                       border-t border-black/[0.07] dark:border-white/[0.07]">
@@ -301,19 +329,20 @@ export default function Suppliers() {
 
               {/* Purchase history */}
               {(() => {
-                const stats = supplierStats(selected.id, selected.name)
+                const stats = supplierStats(selected)
                 return stats.history.length > 0 ? (
                   <Card>
                     <div className="flex items-center justify-between mb-3">
                       <h3 className="text-[13px] font-medium text-gray-900 dark:text-white/80">
                         Historial de compras
                       </h3>
-                      <Badge>{stats.history.length} órdenes</Badge>
+                      <Badge>{plural(stats.history.length, 'orden', 'órdenes')}</Badge>
                     </div>
                     <div className="flex flex-col gap-1">
-                      {stats.history.slice(0, 8).map((p) => (
-                        <div key={p.id} className="flex items-center justify-between py-2
-                          border-b border-black/[0.05] dark:border-white/[0.05] last:border-none">
+                      {stats.history.slice(0, 20).map((p) => (
+                        <button key={p.id} onClick={() => navigate(`/compras?orden=${p.id}`)}
+                          className="w-full flex items-center justify-between py-2 text-left
+                          hover:bg-black/[0.02] dark:hover:bg-white/[0.03] border-b border-black/[0.05] dark:border-white/[0.05] last:border-none">
                           <div>
                             <p className="text-[12px] text-gray-800 dark:text-white/75">
                               {p.items?.length || 0} producto{p.items?.length !== 1 ? 's' : ''}
@@ -327,11 +356,11 @@ export default function Suppliers() {
                             <p className="text-[13px] font-semibold text-gray-900 dark:text-white tabular-nums">
                               {fmt(p.total || 0)}
                             </p>
-                            <Badge variant={p.status === 'recibido' ? 'ok' : 'low'}>
-                              {p.status === 'recibido' ? 'Recibido' : 'Pendiente'}
+                            <Badge variant={PURCHASE_STATUS[p.status]?.variant || 'default'}>
+                              {PURCHASE_STATUS[p.status]?.label || p.status}
                             </Badge>
                           </div>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   </Card>
@@ -448,6 +477,7 @@ export default function Suppliers() {
               </div>
             </div>
 
+            {formError && <Notice variant="error" className="mt-4">{formError}</Notice>}
             <div className="flex gap-2 mt-5">
               <Button onClick={() => { setShowForm(false); setEditing(null) }} variant="secondary" className="flex-1">
                 Cancelar

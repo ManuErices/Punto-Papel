@@ -1,15 +1,8 @@
 import { useState } from 'react'
-import { updatePurchase, SUPPLIERS } from '../firebase/purchases'
+import { updatePurchase, cancelPurchase } from '../firebase/purchases'
+import { PURCHASE_STATUS, isOpenPurchase } from '../lib/purchaseStatus'
+import { fmt } from '../lib/format'
 import { Button, Badge } from '../components/ui'
-
-const fmt = (n) =>
-  new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n)
-
-const STATUS = {
-  pendiente: { label: 'Pendiente', variant: 'low' },
-  recibido:  { label: 'Recibido',  variant: 'ok' },
-  cancelado: { label: 'Cancelado', variant: 'danger' },
-}
 
 // Fecha de Firestore → 'YYYY-MM-DD' para el <input type="date">
 const toDateInput = (ts) => {
@@ -19,7 +12,7 @@ const toDateInput = (ts) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
-export default function PurchaseDetailModal({ purchase, onClose, onSaved }) {
+export default function PurchaseDetailModal({ purchase, supplierOptions, onReceive, onClose, onSaved }) {
   const [supplier, setSupplier]         = useState(purchase.supplier || '')
   const [notes, setNotes]               = useState(purchase.notes || '')
   const [shippingCost, setShippingCost] = useState(String(purchase.shippingCost || 0))
@@ -27,11 +20,12 @@ export default function PurchaseDetailModal({ purchase, onClose, onSaved }) {
   const [saving, setSaving]             = useState(false)
   const [error, setError]               = useState('')
   const [result, setResult]             = useState(null)
+  const [confirmCancel, setConfirmCancel] = useState(false)
 
   const items = purchase.items || []
 
   const shippingChanged = (Number(shippingCost) || 0) !== (Number(purchase.shippingCost) || 0)
-  const yaRecibido      = purchase.status === 'recibido'
+  const yaRecibido      = purchase.status === 'recibido' || purchase.status === 'parcial'
 
   const dirty =
     supplier !== (purchase.supplier || '') ||
@@ -71,6 +65,18 @@ export default function PurchaseDetailModal({ purchase, onClose, onSaved }) {
     }
   }
 
+  const handleCancelOrder = async () => {
+    setSaving(true)
+    setError('')
+    try {
+      await cancelPurchase(purchase.id)
+      onSaved()
+    } catch (err) {
+      setError(err.message)
+      setSaving(false)
+    }
+  }
+
   const fieldCls = 'h-9 rounded-lg px-3 text-[13px] bg-black/[0.04] dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.08] text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/25 focus:outline-none focus:ring-2 focus:ring-indigo-500/30'
 
   const totalNeto = items.reduce((a, i) => a + i.qty * (i.costNeto || 0), 0)
@@ -83,8 +89,8 @@ export default function PurchaseDetailModal({ purchase, onClose, onSaved }) {
           <div>
             <h2 className="text-base font-semibold text-gray-900 dark:text-white">Detalle de la compra</h2>
             <div className="flex items-center gap-2 mt-1">
-              <Badge variant={STATUS[purchase.status]?.variant || 'default'}>
-                {STATUS[purchase.status]?.label || purchase.status}
+              <Badge variant={PURCHASE_STATUS[purchase.status]?.variant || 'default'}>
+                {PURCHASE_STATUS[purchase.status]?.label || purchase.status}
               </Badge>
               <span className="text-[12px] text-gray-400 dark:text-white/30">
                 {items.length} producto{items.length !== 1 ? 's' : ''}
@@ -103,13 +109,13 @@ export default function PurchaseDetailModal({ purchase, onClose, onSaved }) {
         </div>
 
         {/* Campos editables */}
-        <div className="grid grid-cols-4 gap-3 mb-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-2">
           <div className="flex flex-col gap-1">
             <label className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-white/40">Proveedor *</label>
             <input type="text" list="proveedores-detalle" value={supplier}
               onChange={(e) => setSupplier(e.target.value)} className={fieldCls} />
             <datalist id="proveedores-detalle">
-              {SUPPLIERS.map((s) => <option key={s} value={s} />)}
+              {supplierOptions.map((s) => <option key={s} value={s} />)}
             </datalist>
           </div>
           <div className="flex flex-col gap-1">
@@ -162,7 +168,7 @@ export default function PurchaseDetailModal({ purchase, onClose, onSaved }) {
 
         {/* Productos */}
         <div className="rounded-xl border border-black/[0.06] dark:border-white/[0.06] overflow-hidden mb-4">
-          <div className="max-h-[40vh] overflow-y-auto">
+          <div className="max-h-[40vh] overflow-auto">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-white dark:bg-[#141420]">
                 <tr className="border-b border-black/[0.07] dark:border-white/[0.07]">
@@ -194,7 +200,11 @@ export default function PurchaseDetailModal({ purchase, onClose, onSaved }) {
                         </p>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-[12px] text-gray-500 dark:text-white/45 text-right tabular-nums">{item.qty}</td>
+                    <td className="px-3 py-2 text-[12px] text-gray-500 dark:text-white/45 text-right tabular-nums">
+                      {item.qty}
+                      {purchase.status === 'parcial' && <span className="block text-[10px]">llegaron {item.receivedQty || 0}</span>}
+                      {item.orderedQty > 0 && <span className="block text-[10px]">pedidos {item.orderedQty}</span>}
+                    </td>
                     <td className="px-3 py-2 text-[12px] text-gray-700 dark:text-white/70 text-right tabular-nums">{fmt(item.unitCost || 0)}</td>
                     <td className="px-3 py-2 text-[12px] text-gray-400 dark:text-white/30 text-right tabular-nums">{fmt(item.costNeto || 0)}</td>
                     <td className="px-3 py-2 text-[12px] font-medium text-gray-900 dark:text-white text-right tabular-nums">{fmt(item.subtotal || 0)}</td>
@@ -213,7 +223,7 @@ export default function PurchaseDetailModal({ purchase, onClose, onSaved }) {
           </div>
           <div className="flex justify-between items-center">
             <span className="text-[12px] text-gray-500 dark:text-white/40">
-              Total{Number(purchase.shippingCost) > 0 ? ` (incluye ${fmt(Number(purchase.shippingCost))} de envío)` : ''}
+              Total{purchase.orderedTotal ? ` recibido (se habían pedido ${fmt(purchase.orderedTotal)})` : ''}{Number(purchase.shippingCost) > 0 ? ` (incluye ${fmt(Number(purchase.shippingCost))} de envío)` : ''}
             </span>
             <span className="text-[16px] font-semibold text-gray-900 dark:text-white tabular-nums">{fmt(purchase.total || 0)}</span>
           </div>
@@ -225,9 +235,28 @@ export default function PurchaseDetailModal({ purchase, onClose, onSaved }) {
           </div>
         )}
 
+        {confirmCancel && (
+          <div className="px-3 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 mb-4 flex items-center justify-between gap-3 flex-wrap">
+            <p className="text-[12px] text-red-500 dark:text-red-400">¿Cancelar esta orden? Ya no se podrá recibir.</p>
+            <div className="flex gap-3 text-[12px] font-medium">
+              <button onClick={() => setConfirmCancel(false)} className="text-gray-500 dark:text-white/50">No, volver</button>
+              <button onClick={handleCancelOrder} disabled={saving} className="text-red-500">Sí, cancelar orden</button>
+            </div>
+          </div>
+        )}
+
+        {isOpenPurchase(purchase) && !confirmCancel && (
+          <div className="flex justify-between mb-4 text-[12px] font-medium">
+            {purchase.status === 'pendiente'
+              ? <button onClick={() => setConfirmCancel(true)} className="text-red-400 hover:text-red-500">Cancelar orden</button>
+              : <span />}
+            <button onClick={() => onReceive(purchase)} className="text-indigo-500 dark:text-indigo-400">Recibir mercadería →</button>
+          </div>
+        )}
+
         <div className="flex gap-2">
           <Button onClick={onClose} variant="secondary" className="flex-1" disabled={saving}>
-            {result ? 'Cerrar' : 'Cancelar'}
+            Cerrar
           </Button>
           <Button onClick={handleSave} className="flex-1" disabled={saving || !dirty || !supplier}>
             {saving ? 'Guardando...' : 'Guardar cambios'}

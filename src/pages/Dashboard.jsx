@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
-import { getSalesByRange } from '../firebase/sales'
-import { getLowStockProducts } from '../firebase/products'
-import { getCashBalance } from '../firebase/cashflow'
-import { MetricCard, Card, CardHeader, Badge, Button } from '../components/ui'
 import { useNavigate } from 'react-router-dom'
-
-const fmt = (n) =>
-  new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n)
+import { getSalesByRange, subscribeSalesToday } from '../firebase/sales'
+import { getProducts, isLowStock } from '../firebase/products'
+import { getCashflowToday, getTodayCashOpen } from '../firebase/cashflow'
+import { getPurchases } from '../firebase/purchases'
+import { getSettings, saveSettings } from '../firebase/settings'
+import { useAuth } from '../context/AuthContext'
+import { Card, CardHeader, Badge, Button, Notice, Spinner } from '../components/ui'
+import { fmt, fmtTime, plural } from '../lib/format'
+import { paymentLabel, balanceByMethod } from '../lib/payments'
+import { isOpenPurchase } from '../lib/purchaseStatus'
 
 const fmtShort = (n) => {
   if (Math.abs(n) >= 1000000) return `$${(n / 1000000).toFixed(1)}M`
@@ -16,14 +19,17 @@ const fmtShort = (n) => {
 
 const DAY_NAMES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
 
-function getDayRange(daysAgo) {
-  const from = new Date()
-  from.setDate(from.getDate() - daysAgo)
-  from.setHours(0, 0, 0, 0)
-  const to = new Date(from)
-  to.setHours(23, 59, 59, 999)
-  return { from, to }
-}
+const REFRESH_MS = 5 * 60 * 1000
+const WEEK_MS    = 7 * 24 * 60 * 60 * 1000
+
+const sumTotal = (sales) => sales.reduce((a, s) => a + s.total, 0)
+
+// Total por día de los 7 días que terminan hace `offset` días
+const weekByDay = (sales, offset) => Array.from({ length: 7 }, (_, i) => {
+  const d = new Date(); d.setDate(d.getDate() - (offset + 6 - i)); d.setHours(0, 0, 0, 0)
+  const total = sumTotal(sales.filter((s) => s.createdAt?.toDate?.().toDateString() === d.toDateString()))
+  return { label: DAY_NAMES[d.getDay()], total, date: d }
+})
 
 function Delta({ value, suffix = '' }) {
   if (value === null || value === undefined) return null
@@ -75,7 +81,7 @@ function WeeklyChart({ thisWeek, lastWeek }) {
                       : 'linear-gradient(180deg,#8b5cf6,#6366f1)',
                     opacity: isToday ? 1 : 0.75,
                   }}
-                  title={`Hoy: ${fmt(day.total)}`}
+                  title={`${day.label}: ${fmt(day.total)}`}
                 />
               </div>
               <span className={`text-[10px] ${isToday ? 'text-indigo-500 dark:text-indigo-400 font-medium' : 'text-gray-400 dark:text-white/25'}`}>
@@ -113,101 +119,105 @@ function WeeklyChart({ thisWeek, lastWeek }) {
 }
 
 export default function Dashboard() {
-  const navigate = useNavigate()
-  const [salesToday, setSalesToday]     = useState([])
-  const [thisWeek, setThisWeek]         = useState([])
-  const [lastWeek, setLastWeek]         = useState([])
-  const [lowStock, setLowStock]         = useState([])
-  const [cashBalance, setCash]          = useState(0)
-  const [loading, setLoading]           = useState(true)
-  const [dailyGoal, setDailyGoal]       = useState(() => Number(localStorage.getItem('pp-daily-goal') || 0))
-  const [editingGoal, setEditingGoal]   = useState(false)
-  const [goalInput, setGoalInput]       = useState('')
+  const navigate                    = useNavigate()
+  const { isAdmin }                 = useAuth()
+  const [day, setDay]               = useState(() => new Date().toDateString())
+  const [salesToday, setSalesToday] = useState(null) // en vivo
+  const [data, setData]             = useState(null)
+  const [error, setError]           = useState(false)
+  const [dailyGoal, setDailyGoal]   = useState(0)
+  const [editingGoal, setEditingGoal] = useState(false)
+  const [goalInput, setGoalInput]   = useState('')
+  const [goalError, setGoalError]   = useState(false)
+
+  // Las ventas de hoy llegan solas; al cambiar de día se vuelve a suscribir
+  useEffect(() => subscribeSalesToday(setSalesToday, (err) => { console.error(err); setError(true) }), [day])
+
+  // Lo demás se refresca cada 5 minutos y al volver a la pestaña
+  useEffect(() => {
+    let alive = true
+    let last  = 0
+    const load = async () => {
+      last = Date.now()
+      try {
+        const from = new Date(); from.setDate(from.getDate() - 13); from.setHours(0, 0, 0, 0)
+        const to   = new Date(); to.setHours(0, 0, 0, 0)
+        const [sales, products, cashflow, cashOpen, purchases] = await Promise.all([
+          getSalesByRange(from, new Date(to - 1)), getProducts(), getCashflowToday(), getTodayCashOpen(),
+          isAdmin ? getPurchases() : [],
+        ])
+        if (!alive) return
+        setData({ sales, products, cashflow, cashOpen, purchases })
+        setDay(new Date().toDateString())
+        setError(false)
+      } catch (err) {
+        console.error(err)
+        if (alive) setError(true)
+      }
+    }
+    const onVisible = () => { if (!document.hidden && Date.now() - last > 60000) load() }
+    load()
+    const timer = setInterval(load, REFRESH_MS)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { alive = false; clearInterval(timer); document.removeEventListener('visibilitychange', onVisible) }
+    // La cantidad de ventas cambia el efectivo y el stock
+  }, [isAdmin, salesToday?.length])
 
   useEffect(() => {
-    const load = async () => {
-      // Rango esta semana (últimos 7 días)
-      const thisFrom = new Date(); thisFrom.setDate(thisFrom.getDate() - 6); thisFrom.setHours(0,0,0,0)
-      const thisTo   = new Date(); thisTo.setHours(23,59,59,999)
-
-      // Rango semana anterior (7 días antes)
-      const lastFrom = new Date(); lastFrom.setDate(lastFrom.getDate() - 13); lastFrom.setHours(0,0,0,0)
-      const lastTo   = new Date(); lastTo.setDate(lastTo.getDate() - 7); lastTo.setHours(23,59,59,999)
-
-      const [allSalesThisWeek, allSalesLastWeek, ls, cash] = await Promise.all([
-        getSalesByRange(thisFrom, thisTo),
-        getSalesByRange(lastFrom, lastTo),
-        getLowStockProducts(),
-        getCashBalance(),
-      ])
-
-      // Agrupar por día — esta semana
-      const thisWeekDays = Array.from({ length: 7 }, (_, i) => {
-        const d = new Date(); d.setDate(d.getDate() - (6 - i)); d.setHours(0,0,0,0)
-        const dayStr = d.toDateString()
-        const total  = allSalesThisWeek
-          .filter((s) => s.createdAt?.toDate?.().toDateString() === dayStr)
-          .reduce((a, s) => a + s.total, 0)
-        return { label: DAY_NAMES[d.getDay()], total, date: d }
-      })
-
-      // Agrupar por día — semana anterior
-      const lastWeekDays = Array.from({ length: 7 }, (_, i) => {
-        const d = new Date(); d.setDate(d.getDate() - (13 - i)); d.setHours(0,0,0,0)
-        const dayStr = d.toDateString()
-        const total  = allSalesLastWeek
-          .filter((s) => s.createdAt?.toDate?.().toDateString() === dayStr)
-          .reduce((a, s) => a + s.total, 0)
-        return { label: DAY_NAMES[d.getDay()], total, date: d }
-      })
-
-      // Ventas de hoy (último día de thisWeekDays)
-      const today = new Date(); today.setHours(0,0,0,0)
-      const todaySales = allSalesThisWeek.filter(
-        (s) => s.createdAt?.toDate?.().toDateString() === today.toDateString()
-      )
-
-      setSalesToday(todaySales)
-      setThisWeek(thisWeekDays)
-      setLastWeek(lastWeekDays)
-      setLowStock(ls)
-      setCash(cash)
-      setLoading(false)
-    }
-    load()
+    // La meta antigua quedaba guardada solo en este navegador
+    const local = Number(localStorage.getItem('pp-daily-goal') || 0)
+    getSettings().then((cfg) => setDailyGoal(cfg.dailyGoal ?? local)).catch(() => setDailyGoal(local))
   }, [])
 
-  const saveGoal = (val) => {
+  const saveGoal = async (val) => {
     const n = Number(val)
-    if (n > 0) { setDailyGoal(n); localStorage.setItem('pp-daily-goal', String(n)) }
-    setEditingGoal(false)
+    if (!(n >= 0)) return
+    setGoalError(false)
+    try {
+      await saveSettings({ dailyGoal: n })
+      setDailyGoal(n); setEditingGoal(false)
+    } catch (err) {
+      console.error(err)
+      setGoalError(true)
+    }
   }
 
-  const totalHoy        = salesToday.reduce((a, s) => a + s.total, 0)
-  const avgTicket       = salesToday.length ? Math.round(totalHoy / salesToday.length) : 0
-  const totalThisWeek   = thisWeek.reduce((a, d) => a + d.total, 0)
-  const totalLastWeek   = lastWeek.reduce((a, d) => a + d.total, 0)
-  const weekDelta       = totalLastWeek > 0 ? ((totalThisWeek - totalLastWeek) / totalLastWeek) * 100 : null
-  const todayLastWeek   = lastWeek[lastWeek.length - 1]?.total || 0
-  const todayDelta      = todayLastWeek > 0 ? ((totalHoy - todayLastWeek) / todayLastWeek) * 100 : null
-
-  // Ventas por categoría esta semana
-  const byCat = {}
-  thisWeek.forEach((_, i) => {
-    // se calcula desde las ventas reales abajo
-  })
-  const today2 = new Date(); today2.setHours(0,0,0,0)
-
-  const today3 = new Date()
-  const dateStr = today3.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="w-6 h-6 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
-      </div>
-    )
+  if (!data || !salesToday) {
+    return error
+      ? <Notice variant="error">No se pudieron cargar los datos. Revisa la conexión: se volverá a intentar en unos minutos, o recarga la página.</Notice>
+      : <Spinner className="h-64" />
   }
+
+  const thisWeek      = weekByDay([...data.sales, ...salesToday], 0)
+  const lastWeek      = weekByDay(data.sales, 7)
+  const totalHoy      = sumTotal(salesToday)
+  const avgTicket     = salesToday.length ? Math.round(totalHoy / salesToday.length) : 0
+  const totalThisWeek = thisWeek.reduce((a, d) => a + d.total, 0)
+  const totalLastWeek = lastWeek.reduce((a, d) => a + d.total, 0)
+  const weekDelta     = totalLastWeek > 0 ? ((totalThisWeek - totalLastWeek) / totalLastWeek) * 100 : null
+  // Hoy se compara con el mismo día de la semana pasada HASTA esta hora
+  const weekAgo       = new Date(Date.now() - WEEK_MS)
+  const sameTime      = sumTotal(data.sales.filter((s) => {
+    const d = s.createdAt?.toDate?.()
+    return d?.toDateString() === weekAgo.toDateString() && d <= weekAgo
+  }))
+  const todayDelta    = sameTime > 0 ? ((totalHoy - sameTime) / sameTime) * 100 : null
+
+  const cash      = balanceByMethod(data.cashflow)
+  const drawer    = cash.cash + (data.cashOpen?.amount || 0)
+  const digital   = cash.debit + cash.credit + cash.transfer
+  const lowStock  = data.products.filter(isLowStock).sort((a, b) => a.stock - b.stock)
+  const noPrice   = data.products.filter((p) => !p.price).length
+  const toReceive = data.purchases.filter(isOpenPurchase).length
+
+  const pending = [
+    !data.cashOpen && { text: 'La caja de hoy no está abierta', action: 'Abrir caja', to: '/tesoreria' },
+    toReceive > 0 && { text: `${plural(toReceive, 'pedido')} por recibir`, action: 'Ver pedidos', to: '/compras?estado=abiertas' },
+    noPrice > 0 && { text: `${plural(noPrice, 'producto')} sin precio de venta`, action: isAdmin ? 'Poner precios' : 'Ver', to: '/inventario?filtro=sin-precio' },
+    lowStock.length > 0 && { text: `${plural(lowStock.length, 'producto')} con stock bajo`, action: isAdmin ? 'Pedido sugerido' : 'Ver', to: isAdmin ? '/compras?sugerido=1' : '/inventario?filtro=bajo' },
+  ].filter(Boolean)
+
+  const dateStr = new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })
 
   return (
     <div className="flex flex-col gap-4">
@@ -221,12 +231,27 @@ export default function Dashboard() {
         <Button onClick={() => navigate('/pos')}>+ Nueva venta</Button>
       </div>
 
+      {error && <Notice>No se pudo actualizar: los números pueden estar atrasados.</Notice>}
+
+      {pending.length > 0 && (
+        <Card>
+          <CardHeader title="Pendientes" badge={String(pending.length)} />
+          {pending.map((p) => (
+            <button key={p.text} onClick={() => navigate(p.to)}
+              className="w-full flex items-center justify-between gap-3 py-2 text-left text-[13px] border-b border-black/[0.05] dark:border-white/[0.05] last:border-none">
+              <span className="text-gray-800 dark:text-white/80">{p.text}</span>
+              <span className="text-[12px] font-medium text-indigo-500 dark:text-indigo-400 shrink-0">{p.action} →</span>
+            </button>
+          ))}
+        </Card>
+      )}
+
       {/* Metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-2xl p-4 relative overflow-hidden" style={{ background: 'linear-gradient(135deg,#1e1b4b,#312e81)' }}>
           <p className="text-[10px] uppercase tracking-widest text-white/50 mb-1">Ventas hoy</p>
           <p className="text-[22px] font-semibold text-white tracking-tight tabular-nums">{fmt(totalHoy)}</p>
-          <div className="mt-1">{todayDelta !== null ? <Delta value={todayDelta} suffix="% vs mismo día sem. ant." /> : <span className="text-[11px] text-white/30">Sin comparativa aún</span>}</div>
+          <div className="mt-1">{todayDelta !== null ? <Delta value={todayDelta} suffix="% vs. hace una semana a esta hora" /> : <span className="text-[11px] text-white/30">Sin comparativa aún</span>}</div>
         </div>
         <div className="rounded-2xl p-4 relative overflow-hidden" style={{ background: 'linear-gradient(135deg,#064e3b,#065f46)' }}>
           <p className="text-[10px] uppercase tracking-widest text-white/50 mb-1">Transacciones</p>
@@ -239,9 +264,9 @@ export default function Dashboard() {
           <p className="text-[11px] text-white/40 mt-1">hoy</p>
         </div>
         <div className="rounded-2xl p-4 relative overflow-hidden" style={{ background: 'linear-gradient(135deg,#4c1d95,#5b21b6)' }}>
-          <p className="text-[10px] uppercase tracking-widest text-white/50 mb-1">Caja actual</p>
-          <p className="text-[22px] font-semibold text-white tracking-tight tabular-nums">{fmt(cashBalance)}</p>
-          <p className="text-[11px] text-white/40 mt-1">todos los medios · hoy</p>
+          <p className="text-[10px] uppercase tracking-widest text-white/50 mb-1">Efectivo en caja</p>
+          <p className="text-[22px] font-semibold text-white tracking-tight tabular-nums">{fmt(drawer)}</p>
+          <p className="text-[11px] text-white/40 mt-1">más {fmt(digital)} en tarjeta y transferencia</p>
         </div>
       </div>
 
@@ -277,7 +302,7 @@ export default function Dashboard() {
               <p className="text-[11px] text-gray-400 dark:text-white/30">Sin meta configurada</p>
             )}
           </div>
-          <div className="ml-4 shrink-0">
+          {isAdmin && <div className="ml-4 shrink-0">
             {editingGoal ? (
               <div className="flex items-center gap-2">
                 <input type="number" value={goalInput}
@@ -305,7 +330,8 @@ export default function Dashboard() {
                 {dailyGoal > 0 ? 'Cambiar meta' : 'Poner meta'}
               </button>
             )}
-          </div>
+            {goalError && <p className="text-[11px] text-red-500 mt-1">No se pudo guardar</p>}
+          </div>}
         </div>
       </Card>
 
@@ -369,7 +395,7 @@ export default function Dashboard() {
                   </div>
                 ))}
                 {lowStock.length > 4 && (
-                  <button onClick={() => navigate('/inventario')}
+                  <button onClick={() => navigate('/inventario?filtro=bajo')}
                     className="text-[11px] text-indigo-500 dark:text-indigo-400 mt-2 text-left hover:text-indigo-600 transition-colors">
                     Ver todos ({lowStock.length}) →
                   </button>
@@ -397,8 +423,7 @@ export default function Dashboard() {
                     {sale.items?.map((i) => i.name).join(', ').slice(0, 52) || '—'}
                   </p>
                   <p className="text-[10px] text-gray-400 dark:text-white/25 mt-0.5">
-                    {sale.createdAt?.toDate?.().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) || ''} ·{' '}
-                    {sale.paymentMethod === 'cash' ? 'Efectivo' : sale.paymentMethod === 'debit' ? 'Débito' : 'Transferencia'}
+                    {fmtTime(sale.createdAt)} · {paymentLabel(sale.paymentMethod)}
                   </p>
                 </div>
                 <span className="text-[13px] font-semibold text-gray-900 dark:text-white tabular-nums">

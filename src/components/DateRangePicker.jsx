@@ -9,13 +9,15 @@ const PRESETS = [
 ]
 
 function toInputDate(date) {
-  return date.toISOString().slice(0, 10)
+  // Fecha local: toISOString usa UTC y en Chile, de noche, daba el día siguiente
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
 export function useDateRange(defaultKey = '7d') {
   const [preset, setPreset]         = useState(defaultKey)
   const [customFrom, setCustomFrom] = useState(() => {
-    const d = new Date(); d.setDate(d.getDate() - 7); return toInputDate(d)
+    const d = new Date(); d.setDate(d.getDate() - 6); return toInputDate(d)
   })
   const [customTo, setCustomTo]     = useState(() => toInputDate(new Date()))
 
@@ -23,8 +25,8 @@ export function useDateRange(defaultKey = '7d') {
     const to   = new Date(); to.setHours(23, 59, 59, 999)
     const from = new Date()
     if (preset === 'today')  { from.setHours(0, 0, 0, 0); return { from, to } }
-    if (preset === '7d')     { from.setDate(from.getDate() - 7); from.setHours(0,0,0,0); return { from, to } }
-    if (preset === '30d')    { from.setDate(from.getDate() - 30); from.setHours(0,0,0,0); return { from, to } }
+    if (preset === '7d')     { from.setDate(from.getDate() - 6); from.setHours(0,0,0,0); return { from, to } }
+    if (preset === '30d')    { from.setDate(from.getDate() - 29); from.setHours(0,0,0,0); return { from, to } }
     if (preset === 'month')  { from.setDate(1); from.setHours(0,0,0,0); return { from, to } }
     if (preset === 'custom') {
       const f = new Date(customFrom + 'T00:00:00'); f.setHours(0,0,0,0)

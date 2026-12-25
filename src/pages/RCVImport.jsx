@@ -1,9 +1,14 @@
 import { useState, useRef } from 'react'
-import { consultarRCV, parsearXML, importarFactura, getRCVImports } from '../firebase/rcv'
-import { Card, Button, Badge } from '../components/ui'
-
-const fmt = (n) =>
-  new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n)
+import { useNavigate } from 'react-router-dom'
+import { consultarRCV, getRCVImports, saveRCVItems, importRCVDoc, isCreditNote, bringsStock } from '../firebase/rcv'
+import { getProducts } from '../firebase/products'
+import { getSettings } from '../firebase/settings'
+import { useAuth } from '../context/AuthContext'
+import { Card, Button, Badge, Notice, Stat, Field, inputCls } from '../components/ui'
+import { fmt, fmtDate, plural } from '../lib/format'
+import { decodeXML, parseDTEs, isSameDTE } from '../lib/dteParser'
+import { DEFAULT_TARGET_MARGIN } from '../lib/pricing'
+import ReceiveModal from './ReceiveModal'
 
 const MESES = [
   'Enero','Febrero','Marzo','Abril','Mayo','Junio',
@@ -17,27 +22,27 @@ const DTE_TIPOS = {
   61: 'Nota de Crédito',
 }
 
+const signedTotal = (d) => (isCreditNote(d) ? -1 : 1) * Math.abs(d.montoTotal || 0)
+
 function ItemsTable({ items }) {
-  if (!items?.length) return null
   return (
-    <div className="mt-3 rounded-xl overflow-hidden border border-black/[0.07] dark:border-white/[0.07]">
-      <table className="w-full text-sm">
+    <div className="mt-3 rounded-xl overflow-x-auto border border-black/[0.07] dark:border-white/[0.07]">
+      <table className="w-full min-w-[460px] text-[12px] text-gray-700 dark:text-white/70">
         <thead>
           <tr className="border-b border-black/[0.07] dark:border-white/[0.07]">
-            {['Producto','Código','Cant.','Precio unit.','Total'].map((h) => (
-              <th key={h} className="text-left text-[10px] uppercase tracking-wide
-                text-gray-400 dark:text-white/30 px-3 py-2 font-medium">{h}</th>
+            {['Producto', 'Código', 'Cant.', 'Precio unit.', 'Total'].map((h) => (
+              <th key={h} className="text-left text-[10px] uppercase tracking-wide text-gray-400 dark:text-white/30 px-3 py-2 font-medium">{h}</th>
             ))}
           </tr>
         </thead>
         <tbody>
           {items.map((item, i) => (
-            <tr key={i} className="border-b border-black/[0.04] dark:border-white/[0.04] last:border-none">
-              <td className="px-3 py-2 text-[12px] text-gray-800 dark:text-white/80">{item.nombre}</td>
-              <td className="px-3 py-2 text-[11px] text-gray-400 dark:text-white/30">{item.codigo || '—'}</td>
-              <td className="px-3 py-2 text-[12px] text-gray-600 dark:text-white/60 tabular-nums">{item.cantidad}</td>
-              <td className="px-3 py-2 text-[12px] text-gray-600 dark:text-white/60 tabular-nums">{fmt(item.precioUnit)}</td>
-              <td className="px-3 py-2 text-[12px] font-medium text-gray-900 dark:text-white tabular-nums">{fmt(item.montoItem)}</td>
+            <tr key={i} className="border-b border-black/[0.04] dark:border-white/[0.04] last:border-none tabular-nums">
+              <td className="px-3 py-2">{item.nombre}</td>
+              <td className="px-3 py-2 text-[11px]">{item.codigo || '—'}</td>
+              <td className="px-3 py-2">{item.cantidad}</td>
+              <td className="px-3 py-2">{fmt(item.precioUnit)}</td>
+              <td className="px-3 py-2 font-medium">{fmt(item.montoItem)}</td>
             </tr>
           ))}
         </tbody>
@@ -46,346 +51,217 @@ function ItemsTable({ items }) {
   )
 }
 
-function FacturaCard({ doc, onImport }) {
-  const [expanded, setExpanded]   = useState(false)
-  const [uploading, setUploading] = useState(false)
-  const [importing, setImporting] = useState(false)
-  const [items, setItems]         = useState(doc.items || null)
-  const [cardError, setCardError] = useState('')
-  const fileRef                   = useRef(null)
-
-  const handleXML = async (e) => {
-    const file = e.target.files[0]
-    if (!file) return
-    setUploading(true)
-    try {
-      const xmlContent = await file.text()
-      const result     = await parsearXML(xmlContent, doc.id)
-      setItems(result.data.items)
-    } catch (err) {
-      setCardError('Error al leer el XML: ' + err.message)
-    } finally {
-      setUploading(false)
-    }
-  }
-
-  const handleImport = async (confirmar) => {
-    setImporting(true)
-    try {
-      await importarFactura(doc.id, items, confirmar)
-      onImport()
-    } catch (err) {
-      setCardError('Error al importar: ' + err.message)
-    } finally {
-      setImporting(false)
-    }
-  }
-
-  const isImportado = doc.importado
-  const tipo        = DTE_TIPOS[doc.tipo] || `Tipo ${doc.tipo}`
+function DocCard({ doc, busy, onImport, onOpen }) {
+  const [expanded, setExpanded] = useState(false)
+  const credit = isCreditNote(doc)
+  const stock  = bringsStock(doc)
 
   return (
-    <div className={`rounded-2xl border transition-all ${
-      isImportado
-        ? 'border-black/[0.05] dark:border-white/[0.05] opacity-60'
-        : 'border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-white/[0.03]'
-    }`}>
-      {/* Header */}
-      <div className="flex items-start justify-between p-4">
-        <div className="flex-1 min-w-0">
+    <div className={`rounded-2xl border p-4 ${doc.importado
+      ? 'border-black/[0.05] dark:border-white/[0.05] opacity-70'
+      : 'border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-white/[0.03]'}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="text-[13px] font-medium text-gray-900 dark:text-white">
-              {doc.razonSocial}
-            </p>
-            <Badge variant={isImportado ? 'ok' : 'default'}>
-              {isImportado ? 'Importado' : tipo}
-            </Badge>
-            {doc.tieneXML && <Badge variant="ok">XML ✓</Badge>}
+            <p className="text-[13px] font-medium text-gray-900 dark:text-white">{doc.razonSocial}</p>
+            <Badge variant={credit ? 'low' : 'default'}>{DTE_TIPOS[doc.tipo] || `Tipo ${doc.tipo}`}</Badge>
+            {doc.importado && <Badge variant="ok">Importado</Badge>}
           </div>
-          <div className="flex items-center gap-3 mt-1">
-            <p className="text-[11px] text-gray-400 dark:text-white/30">
-              Folio {doc.folio}
-            </p>
-            <p className="text-[11px] text-gray-400 dark:text-white/30">
-              {doc.fechaEmision}
-            </p>
-            <p className="text-[11px] text-gray-400 dark:text-white/30">
-              RUT {doc.rutEmisor}
-            </p>
-          </div>
+          <p className="text-[11px] text-gray-400 dark:text-white/30 mt-1">
+            Folio {doc.folio} · {doc.fechaEmision} · RUT {doc.rutEmisor}
+            {doc.importado && ` · importado el ${fmtDate(doc.importadoAt)}`}
+          </p>
         </div>
-        <div className="text-right shrink-0 ml-3">
-          <p className="text-[15px] font-semibold text-gray-900 dark:text-white tabular-nums">
-            {fmt(doc.montoTotal)}
-          </p>
-          <p className="text-[10px] text-gray-400 dark:text-white/30">
-            Neto: {fmt(doc.montoNeto)}
-          </p>
+        <div className="text-right shrink-0">
+          <p className="text-[15px] font-semibold text-gray-900 dark:text-white tabular-nums">{fmt(signedTotal(doc))}</p>
+          <p className="text-[10px] text-gray-400 dark:text-white/30">Neto: {fmt(doc.montoNeto)}</p>
         </div>
       </div>
 
-      {/* Acciones */}
-      {!isImportado && (
-        <div className="px-4 pb-4 flex flex-col gap-3">
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Subir XML */}
-            <button
-              onClick={() => fileRef.current?.click()}
-              disabled={uploading}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-medium
-                bg-black/[0.04] dark:bg-white/[0.05]
-                text-gray-600 dark:text-white/60
-                border border-black/[0.08] dark:border-white/[0.08]
-                hover:bg-black/[0.07] transition-all disabled:opacity-50">
-              {uploading ? 'Leyendo XML...' : 'Subir XML del DTE'}
+      <div className="flex items-center justify-between gap-3 flex-wrap mt-3">
+        <p className="text-[11px] text-gray-500 dark:text-white/40 flex-1 min-w-[200px]">
+          {doc.importado ? ''
+            : credit ? 'Se descuenta del total comprado. Si devolviste mercadería, ajusta su stock en Inventario.'
+            : stock ? 'Al importar revisas a qué producto se suma cada línea antes de tocar el stock.'
+            : Number(doc.tipo) === 56 ? 'Se suma al total comprado. No mueve stock.'
+            : 'Sin XML: solo se registra el monto, sin sumar stock. Sube su XML para cargar los productos.'}
+        </p>
+        <div className="flex items-center gap-3">
+          {doc.items?.length > 0 && (
+            <button onClick={() => setExpanded((v) => !v)} className="text-[12px] text-indigo-500 dark:text-indigo-400">
+              {expanded ? 'Ocultar productos' : `Ver ${plural(doc.items.length, 'producto')}`}
             </button>
-            <input ref={fileRef} type="file" accept=".xml" onChange={handleXML} className="hidden" />
-
-            {/* Expandir/contraer ítems */}
-            {items?.length > 0 && (
-              <button onClick={() => setExpanded((v) => !v)}
-                className="text-[12px] text-indigo-500 dark:text-indigo-400 hover:text-indigo-600 transition-colors">
-                {expanded ? 'Ocultar ítems' : `Ver ${items.length} ítems`}
-              </button>
+          )}
+          {doc.importado
+            ? doc.purchaseId && <button onClick={() => onOpen(doc.purchaseId)} className="text-[12px] text-indigo-500 dark:text-indigo-400">Ver compra →</button>
+            : (
+              <Button onClick={() => onImport(doc)} disabled={!!busy} variant={stock ? 'primary' : 'secondary'}>
+                {busy === doc.id ? 'Importando...' : credit ? 'Registrar descuento' : stock ? 'Importar y recibir' : 'Registrar solo el monto'}
+              </Button>
             )}
-          </div>
-
-          {/* Items del XML */}
-          {expanded && <ItemsTable items={items} />}
-
-          {/* Sin XML — importar solo con datos del RCV */}
-          {!items?.length && (
-            <div className="flex items-start gap-2 px-3 py-2 rounded-xl
-              bg-amber-500/[0.07] border border-amber-500/20">
-              <p className="text-[11px] text-amber-600 dark:text-amber-400">
-                Sin XML — se importará solo con el monto total. Podrás completar los productos manualmente en Compras.
-              </p>
-            </div>
-          )}
-
-          {cardError && (
-            <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/20">
-              <p className="text-[11px] text-red-500 dark:text-red-400">{cardError}</p>
-              <button onClick={() => setCardError('')} className="text-red-400 hover:text-red-500 ml-2 text-[11px]">✕</button>
-            </div>
-          )}
-          {/* Botones de importación */}
-          <div className="flex gap-2">
-            <Button
-              onClick={() => handleImport(false)}
-              disabled={importing}
-              variant="secondary"
-              className="flex-1 text-[12px]">
-              {importing ? 'Importando...' : 'Importar como pendiente'}
-            </Button>
-            <Button
-              onClick={() => handleImport(true)}
-              disabled={importing}
-              className="flex-1 text-[12px]">
-              {importing ? 'Importando...' : items?.length ? 'Importar y actualizar stock' : 'Importar'}
-            </Button>
-          </div>
         </div>
-      )}
-
-      {isImportado && doc.importadoAt && (
-        <div className="px-4 pb-3">
-          <p className="text-[11px] text-gray-400 dark:text-white/25">
-            Importado el{' '}
-            {doc.importadoAt?.toDate?.().toLocaleDateString('es-CL') || ''}
-          </p>
-        </div>
-      )}
+      </div>
+      {expanded && <ItemsTable items={doc.items} />}
     </div>
   )
 }
 
 export default function RCVImport() {
-  const now     = new Date()
-  const [year,  setYear]    = useState(now.getFullYear())
-  const [month, setMonth]   = useState(now.getMonth() + 1)
-  const [docs,  setDocs]    = useState([])
-  const [loading, setLoading] = useState(false)
-  const [loaded,  setLoaded]  = useState(false)
-  const [summary, setSummary] = useState(null)
+  const { user }                = useAuth()
+  const navigate                = useNavigate()
+  const now                     = new Date()
+  const [year, setYear]         = useState(now.getFullYear())
+  const [month, setMonth]       = useState(now.getMonth() + 1)
+  const [result, setResult]     = useState(null) // { periodo, label, docs }
+  const [loading, setLoading]   = useState(false)
+  const [busy, setBusy]         = useState('')   // id del documento, o 'xml'
+  const [message, setMessage]   = useState(null) // { variant, lines }
+  const [receiving, setReceiving] = useState(null) // { purchase, products, targetMargin }
+  const fileRef = useRef(null)
 
-  const periodo = `${year}-${String(month).padStart(2, '0')}`
+  const say = (variant, ...lines) => setMessage({ variant, lines })
 
   const handleConsultar = async (forzar = false) => {
-    setLoading(true)
-    setLoaded(false)
+    const periodo = `${year}-${String(month).padStart(2, '0')}`
+    const label   = `${MESES[month - 1]} ${year}`
+    setLoading(true); setMessage(null)
     try {
-      // Primero ver si ya hay datos en Firestore para este período
-      // (salvo que se pida actualizar, para traer facturas nuevas del mes)
-      const cached = forzar ? [] : await getRCVImports(periodo)
-      if (cached.length > 0) {
-        setDocs(cached)
-        setSummary(null)
-        setLoaded(true)
-        setLoading(false)
-        return
+      // Lo ya consultado queda guardado; se vuelve al SII solo si no hay nada
+      // o si se pide actualizar, para traer documentos nuevos del mes
+      let docs = forzar ? [] : await getRCVImports(periodo)
+      if (docs.length === 0) {
+        await consultarRCV(periodo)
+        docs = await getRCVImports(periodo)
       }
-      // Si no, consultar BaseAPI
-      const result = await consultarRCV(periodo)
-      setSummary(result.data)
-      const fresh = await getRCVImports(periodo)
-      setDocs(fresh)
-      setLoaded(true)
+      setResult({ periodo, label, docs })
     } catch (err) {
-      alert('Error al consultar el RCV: ' + err.message)
+      console.error(err)
+      say('error', `No se pudo consultar el SII: ${err.message}`)
     } finally {
       setLoading(false)
     }
   }
 
-  const handleRefresh = async () => {
-    const fresh = await getRCVImports(periodo)
-    setDocs(fresh)
+  const refresh = async () => {
+    const docs = await getRCVImports(result.periodo)
+    setResult((prev) => ({ ...prev, docs }))
   }
 
-  const pendientes  = docs.filter((d) => !d.importado)
-  const importados  = docs.filter((d) => d.importado)
-  const totalPend   = pendientes.reduce((a, d) => a + (d.montoTotal || 0), 0)
+  const handleFiles = async (e) => {
+    const files = [...e.target.files]
+    e.target.value = '' // permite volver a elegir el mismo archivo
+    if (files.length === 0) return
+    setBusy('xml'); setMessage(null)
+    const problems = []
+    let matched = 0
+    for (const file of files) {
+      try {
+        for (const dte of parseDTEs(decodeXML(await file.arrayBuffer()))) {
+          const target = result.docs.find((d) => isSameDTE(d, dte))
+          if (!target) problems.push(`${file.name}: el folio ${dte.folio} de ${dte.razonSocial} no está en ${result.label}`)
+          else if (target.importado) problems.push(`${file.name}: el folio ${dte.folio} ya estaba importado`)
+          else { await saveRCVItems(target.id, dte.items); matched++ }
+        }
+      } catch (err) {
+        console.error(err)
+        problems.push(`${file.name}: ${err.message}`)
+      }
+    }
+    try { await refresh() } catch (err) { console.error(err) }
+    say(problems.length > 0 ? 'warn' : 'ok', `${plural(matched, 'factura')} con sus productos cargados.`, ...problems)
+    setBusy('')
+  }
+
+  const handleImport = async (rcvDoc) => {
+    setBusy(rcvDoc.id); setMessage(null)
+    try {
+      const purchase = await importRCVDoc(rcvDoc, user.uid)
+      if (purchase.status === 'pendiente') {
+        const [products, cfg] = await Promise.all([getProducts(), getSettings().catch(() => ({}))])
+        setReceiving({ purchase, products, targetMargin: cfg.targetMargin ?? DEFAULT_TARGET_MARGIN })
+      } else {
+        say('ok', purchase.status === 'credito'
+          ? `Descuento de ${fmt(-purchase.total)} registrado en las compras a ${purchase.supplier}.`
+          : `Compra a ${purchase.supplier} registrada por ${fmt(purchase.total)}, sin mover stock.`)
+      }
+      await refresh()
+    } catch (err) {
+      console.error(err)
+      say('error', `No se pudo completar la importación: ${err.message}`)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const docs     = result?.docs || []
+  const pending  = docs.filter((d) => !d.importado)
+  const imported = docs.filter((d) => d.importado)
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-start justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-white">
-            Importar desde SII
-          </h1>
-          <p className="text-xs text-gray-400 dark:text-white/30 mt-0.5">
-            Registro de Compras y Ventas — facturas recibidas
-          </p>
-        </div>
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-white">Importar desde SII</h1>
+        <p className="text-xs text-gray-400 dark:text-white/30 mt-0.5">Facturas y notas que te emitieron tus proveedores</p>
       </div>
 
-      {/* Selector de período */}
       <Card>
         <div className="flex items-end gap-3 flex-wrap">
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-white/40">
-              Mes
-            </label>
-            <select
-              value={month}
-              onChange={(e) => setMonth(Number(e.target.value))}
-              className="h-9 rounded-lg px-3 text-[13px] bg-black/[0.04] dark:bg-white/[0.05]
-                border border-black/[0.08] dark:border-white/[0.08]
-                text-gray-900 dark:text-white
-                focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
-              {MESES.map((m, i) => (
-                <option key={i} value={i + 1}>{m}</option>
-              ))}
+          <Field label="Mes">
+            <select value={month} onChange={(e) => setMonth(Number(e.target.value))} className={inputCls}>
+              {MESES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
             </select>
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-white/40">
-              Año
-            </label>
-            <select
-              value={year}
-              onChange={(e) => setYear(Number(e.target.value))}
-              className="h-9 rounded-lg px-3 text-[13px] bg-black/[0.04] dark:bg-white/[0.05]
-                border border-black/[0.08] dark:border-white/[0.08]
-                text-gray-900 dark:text-white
-                focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
-              {Array.from({ length: new Date().getFullYear() - 2024 + 1 }, (_, i) => 2024 + i).map((y) => (
-                <option key={y} value={y}>{y}</option>
-              ))}
+          </Field>
+          <Field label="Año">
+            <select value={year} onChange={(e) => setYear(Number(e.target.value))} className={inputCls}>
+              {Array.from({ length: now.getFullYear() - 2024 + 1 }, (_, i) => 2024 + i).map((y) => <option key={y} value={y}>{y}</option>)}
             </select>
-          </div>
-          <Button onClick={() => handleConsultar()} disabled={loading}>
-            {loading ? 'Consultando SII...' : `Consultar ${MESES[month - 1]} ${year}`}
-          </Button>
-          {loaded && (
-            <Button onClick={() => handleConsultar(true)} disabled={loading} variant="secondary">
-              Actualizar desde SII
-            </Button>
-          )}
-        </div>
-
-        {summary && (
-          <div className="flex items-center gap-4 mt-3 pt-3
-            border-t border-black/[0.07] dark:border-white/[0.07]">
-            <p className="text-[12px] text-gray-500 dark:text-white/40">
-              {summary.cantidad} documentos encontrados
-            </p>
-            <p className="text-[12px] font-medium text-gray-700 dark:text-white/60 tabular-nums">
-              Total: {fmt(summary.total)}
-            </p>
-          </div>
-        )}
-      </Card>
-
-      {/* Stats */}
-      {loaded && docs.length > 0 && (
-        <div className="grid grid-cols-3 gap-3">
-          {[
-            { label: 'Por importar',  value: String(pendientes.length), gradient: 'linear-gradient(135deg,#1e1b4b,#312e81)' },
-            { label: 'Total pendiente', value: fmt(totalPend),          gradient: 'linear-gradient(135deg,#451a03,#78350f)' },
-            { label: 'Ya importados', value: String(importados.length), gradient: 'linear-gradient(135deg,#064e3b,#065f46)' },
-          ].map((m) => (
-            <div key={m.label} className="rounded-2xl p-4" style={{ background: m.gradient }}>
-              <p className="text-[10px] uppercase tracking-widest text-white/50 mb-1">{m.label}</p>
-              <p className="text-[18px] font-semibold text-white tracking-tight tabular-nums">{m.value}</p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Lista de facturas */}
-      {loaded && (
-        <div className="flex flex-col gap-3">
-          {docs.length === 0 ? (
-            <Card>
-              <p className="text-sm text-gray-400 dark:text-white/25 text-center py-8">
-                No hay facturas de compra en el RCV para {MESES[month - 1]} {year}
-              </p>
-            </Card>
-          ) : (
+          </Field>
+          <Button onClick={() => handleConsultar()} disabled={loading}>{loading ? 'Consultando SII...' : `Consultar ${MESES[month - 1]} ${year}`}</Button>
+          {result && <Button onClick={() => handleConsultar(true)} disabled={loading} variant="secondary">Actualizar desde SII</Button>}
+          {pending.length > 0 && (
             <>
-              {pendientes.length > 0 && (
-                <div>
-                  <p className="text-[11px] uppercase tracking-widest text-gray-400 dark:text-white/25 mb-2">
-                    Por importar ({pendientes.length})
-                  </p>
-                  <div className="flex flex-col gap-3">
-                    {pendientes.map((d) => (
-                      <FacturaCard key={d.id} doc={d} onImport={handleRefresh} />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {importados.length > 0 && (
-                <div className="mt-2">
-                  <p className="text-[11px] uppercase tracking-widest text-gray-400 dark:text-white/25 mb-2">
-                    Ya importados ({importados.length})
-                  </p>
-                  <div className="flex flex-col gap-2">
-                    {importados.map((d) => (
-                      <FacturaCard key={d.id} doc={d} onImport={handleRefresh} />
-                    ))}
-                  </div>
-                </div>
-              )}
+              <Button onClick={() => fileRef.current?.click()} disabled={busy === 'xml'} variant="secondary">
+                {busy === 'xml' ? 'Leyendo...' : 'Subir XML (uno o varios)'}
+              </Button>
+              <input ref={fileRef} type="file" accept=".xml,text/xml" multiple onChange={handleFiles} className="hidden" data-testid="xml" />
             </>
           )}
         </div>
+      </Card>
+
+      {message && (
+        <Notice variant={message.variant}>
+          {message.lines.map((l, i) => <p key={i}>{l}</p>)}
+        </Notice>
       )}
 
-      {!loaded && !loading && (
-        <Card>
-          <div className="text-center py-10">
-            <p className="text-sm text-gray-400 dark:text-white/25">
-              Selecciona un período y haz click en Consultar
-            </p>
-            <p className="text-[11px] text-gray-300 dark:text-white/15 mt-1">
-              Se consultará el RCV de compras del SII vía BaseAPI
-            </p>
-          </div>
-        </Card>
+      {!result && !loading && (
+        <Card><p className="text-sm text-gray-400 dark:text-white/25 text-center py-10">Elige un mes y presiona Consultar</p></Card>
+      )}
+
+      {result && docs.length === 0 && (
+        <Card><p className="text-sm text-gray-400 dark:text-white/25 text-center py-8">No hay facturas de compra en el SII para {result.label}</p></Card>
+      )}
+
+      {docs.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Stat label="Por importar" value={pending.length} gradient="linear-gradient(135deg,#1e1b4b,#312e81)" />
+          <Stat label="Total por importar" value={fmt(pending.reduce((a, d) => a + signedTotal(d), 0))} hint="descontando notas de crédito" gradient="linear-gradient(135deg,#451a03,#78350f)" />
+          <Stat label="Ya importados" value={imported.length} gradient="linear-gradient(135deg,#064e3b,#065f46)" />
+        </div>
+      )}
+
+      {[['Por importar', pending], ['Ya importados', imported]].map(([title, list]) => list.length > 0 && (
+        <div key={title} className="flex flex-col gap-2">
+          <p className="text-[11px] uppercase tracking-widest text-gray-400 dark:text-white/25">{title} ({list.length})</p>
+          {list.map((d) => <DocCard key={d.id} doc={d} busy={busy} onImport={handleImport} onOpen={(id) => navigate(`/compras?orden=${id}`)} />)}
+        </div>
+      ))}
+
+      {receiving && (
+        <ReceiveModal {...receiving} userId={user.uid}
+          onClose={() => { setReceiving(null); say('warn', 'La factura quedó en Compras como pendiente. El stock no ha cambiado: recíbela desde ahí cuando quieras.') }}
+          onReceived={(r) => { setReceiving(null); say('ok', `Factura recibida: stock actualizado en ${plural(r.received.length, 'producto')}.`) }} />
       )}
     </div>
   )

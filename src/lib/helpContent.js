@@ -1,0 +1,145 @@
+// Textos de ayuda por pantalla. `admin`: la sección solo aplica a administradores.
+export const HELP_CONTENT = {
+  '/': {
+    title: 'Dashboard — Resumen del negocio',
+    sections: [
+      { heading: '¿Qué veo aquí?', text: 'Un resumen de cómo va el negocio hoy y en la semana. Las ventas de hoy aparecen solas a medida que se cobran; el resto se actualiza cada pocos minutos.' },
+      { heading: 'Pendientes', text: 'Lo que conviene resolver: abrir la caja, recibir pedidos, poner precios o reponer stock. Tócalo para ir directo.' },
+      { heading: 'Las tarjetas', items: [
+        'Ventas hoy — total vendido, comparado con el mismo día de la semana pasada hasta esta misma hora',
+        'Efectivo en caja — lo que debería haber en el cajón, contando el fondo de apertura',
+        'Ticket promedio — cuánto gasta cada cliente en promedio',
+      ] },
+      { heading: 'La meta del día', text: 'La fija un administrador y se ve en todos los equipos.' },
+      { heading: 'El gráfico semanal', text: 'Compara los últimos 7 días con los 7 anteriores.' },
+    ],
+  },
+  '/pos': {
+    title: 'Punto de venta — Cómo cobrar',
+    sections: [
+      { heading: 'Paso a paso para cobrar', items: [
+        '1. Escanea el código de barras del producto',
+        '2. Si no tiene código, búscalo por nombre en el segundo campo',
+        '3. Escribe la cantidad o ajústala con los botones + y –',
+        '4. Elige cómo paga: Efectivo, Débito, Crédito, Transferencia o Mixto',
+        '5. En efectivo, toca el monto que te dio (o escríbelo) para ver el vuelto',
+        '6. Presiona el botón morado "Cobrar"',
+        '7. Imprime el comprobante si el cliente lo pide',
+      ] },
+      { heading: 'Pago mixto', text: 'Si paga una parte con cada medio, elige Mixto y escribe cuánto va en cada uno. Lo que sobre se da como vuelto del efectivo.' },
+      { heading: 'Dejar una venta en espera', text: 'Si el cliente fue a buscar algo más, usa "En espera" para atender al siguiente y retómala después. El carrito también se conserva si cambias de pantalla.' },
+      { heading: 'Atajos de teclado', items: [
+        'F2 — salta al buscador de productos',
+        'F9 (o Ctrl + Enter; en Mac ⌘ + Enter) — cobra la venta',
+        'Esc — cierra la ventana abierta, o limpia la búsqueda y vuelve al lector',
+        'Enter — busca el código escrito, o agrega el producto si la búsqueda dejó uno solo',
+      ] },
+      { heading: 'Si el producto no aparece', text: 'No está en el inventario. Avísale a quien administra para que lo ingrese con su precio y stock.' },
+      { heading: 'Descuentos', text: 'Puedes poner un descuento por producto (columna "%") o uno general para toda la venta, abajo del carrito.' },
+      { heading: 'Precios de fotocopias e impresiones', admin: true, text: 'Se cambian con "⚙ Precios", arriba de los servicios rápidos.' },
+    ],
+  },
+  '/inventario': {
+    title: 'Inventario — Los productos del negocio',
+    sections: [
+      { heading: 'Buscar y ordenar', text: 'Busca por nombre, categoría o código (las tildes no importan). Usa los botones para ver solo stock bajo, sin precio o sin código, y toca el título de una columna para ordenar.' },
+      { heading: 'Cómo agregar un producto', admin: true, items: [
+        '1. Presiona "+ Agregar producto"',
+        '2. Escribe el nombre y escanea el código de barras',
+        '3. Pon el costo: la app te sugiere un precio de venta',
+        '4. Pon el precio, el stock y el stock mínimo (al llegar ahí aparece la alerta)',
+        '5. Presiona "Guardar"',
+      ] },
+      { heading: 'Hacer inventariado', items: [
+        '1. Presiona "Hacer inventariado"',
+        '2. Escanea cada unidad (cada disparo suma 1) o escribe la cantidad contada',
+        '3. Presiona "Finalizar", revisa las diferencias y elige el motivo',
+        'Nada cambia hasta que confirmas. Si se cierra la página, el conteo sigue en ese equipo. Lo que se venda mientras cuentas se respeta.',
+      ] },
+      { heading: 'Historial', text: 'Muestra cada venta, compra, ajuste y anulación que movió el stock de un producto.' },
+      { heading: 'Los colores del stock', items: ['Verde — hay suficiente', 'Amarillo — stock bajo', 'Rojo — queda muy poco o nada'] },
+      { heading: 'El margen', admin: true, text: 'Es la parte del precio que queda después del costo. Con 40%, de cada $100 quedan $40 (con IVA). Amarillo es menos de 20%; rojo es que se vende bajo el costo.' },
+    ],
+  },
+  '/compras': {
+    title: 'Compras — Pedidos a proveedores',
+    sections: [
+      { heading: 'Cómo crear una orden', items: [
+        '1. Presiona "+ Nueva orden"',
+        '2. Elige el proveedor, o escribe uno nuevo y se creará solo',
+        '3. Busca cada producto por nombre o código, y pon cantidad y costo',
+        '4. Presiona "Crear orden". Si falta algo, te dice qué',
+      ] },
+      { heading: 'Pedido sugerido', text: 'Arma la orden con lo que está bajo o se va a acabar pronto según lo vendido en 30 días, agrupado por el proveedor al que se le compró la última vez.' },
+      { heading: 'Cuando llega la mercadería', items: [
+        '1. Presiona "Recibir" en la orden',
+        '2. Corrige cuánto llegó de cada producto y revisa los precios de venta',
+        '3. Si falta algo, elige si llegará después o si se cierra la orden así',
+        '4. Presiona "Confirmar recepción": se suma el stock y puedes imprimir las etiquetas',
+      ] },
+      { heading: 'Cancelar una orden', text: 'Abre la orden y presiona "Cancelar orden". Solo se puede si aún no llega nada.' },
+      { heading: 'Margen para sugerir precios', text: 'Con ese porcentaje la app calcula los precios de venta sugeridos.' },
+    ],
+  },
+  '/proveedores': {
+    title: 'Proveedores — Con quién compramos',
+    sections: [
+      { heading: 'Cómo agregar un proveedor', items: [
+        '1. Presiona "+ Nuevo proveedor"',
+        '2. Escribe el nombre y, si los tienes, contacto, teléfono y correo',
+        '3. En "Notas" pon lo importante, como el pedido mínimo',
+        'También se crean solos al usarlos en una compra o al importar del SII.',
+      ] },
+      { heading: 'Contactar y pedir', text: 'Desde la ficha puedes escribir por WhatsApp, llamar, enviar un correo o crear una orden.' },
+      { heading: 'Historial', text: 'Muestra las compras hechas. Tócalas para abrirlas. Si cambias el nombre del proveedor, el historial se conserva.' },
+    ],
+  },
+  '/tesoreria': {
+    title: 'Tesorería — El dinero del negocio',
+    sections: [
+      { heading: 'Abrir la caja', text: 'Al empezar el día anota con cuánto efectivo parte el cajón.' },
+      { heading: 'Registrar un gasto o ingreso', items: [
+        '1. En el panel derecho elige "Egreso" o "Ingreso"',
+        '2. Escribe el monto y de qué se trata',
+        '3. Elige con qué medio se pagó y, si es gasto, la categoría',
+        '4. Presiona "Registrar". Las ventas se anotan solas',
+      ] },
+      { heading: 'Saldo por medio de pago', text: 'Separa efectivo, débito, crédito y transferencia. Solo el efectivo está en el cajón.' },
+      { heading: 'Cerrar la caja', text: 'Cuenta los billetes y monedas: la app suma y te dice si cuadra, sobra o falta. Si ya se cerró hoy, te avisa.' },
+      { heading: 'Anular una venta', text: 'En la pestaña "Ventas", ábrela y presiona anular. Devuelve el stock y la venta queda tachada en la lista.' },
+    ],
+  },
+  '/reportes': {
+    title: 'Reportes — Cómo va el negocio',
+    sections: [
+      { heading: 'El período', text: 'Elige Hoy, 7 días, 30 días, Este mes o un rango. Las flechas comparan con el período anterior equivalente.' },
+      { heading: 'Ganancia sin IVA', text: 'Lo vendido menos el costo que tenía cada producto al venderse, sin IVA. No descuenta arriendo, sueldos ni otros gastos. Lo que no tiene costo cuenta completo como ganancia, y se avisa.' },
+      { heading: 'Reposición sugerida', text: 'Qué pedir según la velocidad de venta y lo que ya viene en camino.' },
+      { heading: 'Sin movimiento', text: 'Productos con stock que no se vendieron en el período, partiendo por donde hay más plata detenida.' },
+      { heading: 'Exportar a Excel', text: 'Descarga el detalle de ventas en un archivo que se abre con Excel. Útil para enviarlo a contabilidad.' },
+    ],
+  },
+  '/importar-sii': {
+    title: 'Importar SII — Facturas de proveedores',
+    sections: [
+      { heading: 'Paso a paso', items: [
+        '1. Elige el mes y presiona "Consultar". "Actualizar desde SII" trae lo nuevo',
+        '2. Sube los XML de las facturas, varios a la vez: cada uno se une solo a la suya',
+        '3. Presiona "Importar y recibir"',
+        '4. Revisa a qué producto se suma cada línea y confirma',
+      ] },
+      { heading: '¿Para qué el XML?', text: 'El SII solo entrega el monto total. El detalle de productos viene en el XML que envía el proveedor. Sin él se puede registrar solo el monto.' },
+      { heading: 'Notas de crédito', text: 'Se registran como descuento: bajan el total comprado y no mueven stock.' },
+    ],
+  },
+  '/usuarios': {
+    title: 'Usuarios — Quién puede ver qué',
+    sections: [
+      { heading: 'Los roles', items: [
+        'Administrador — ve y hace todo',
+        'Operador — vende, ve el inventario, hace inventariado y maneja la caja',
+      ] },
+      { heading: 'Al cambiar un rol', text: 'La persona debe cerrar sesión y volver a entrar. Nadie puede cambiar su propio rol.' },
+    ],
+  },
+}

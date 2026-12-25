@@ -1,34 +1,51 @@
 import { useState, useEffect, useCallback } from 'react'
+import { useAuth } from '../context/AuthContext'
+import { matchesSearch } from '../lib/text'
 import { collection, getDocs, query, orderBy, limit } from 'firebase/firestore'
 import { db } from '../firebase/config'
+import { normalizePurchase } from '../lib/rcvItems'
 
-const normalize = (str) => str?.toLowerCase().trim() || ''
+const EMPTY = { products: [], sales: [], purchases: [], suppliers: [] }
+// Pasado este tiempo se vuelve a leer, para no mostrar stock o ventas antiguas
+const CACHE_MS = 2 * 60 * 1000
 
 export function useGlobalSearch() {
+  const { isAdmin } = useAuth()
   const [isOpen, setIsOpen]     = useState(false)
   const [term, setTerm]         = useState('')
-  const [results, setResults]   = useState({ products: [], sales: [], purchases: [] })
+  const [results, setResults]   = useState(EMPTY)
   const [loading, setLoading]   = useState(false)
   const [cache, setCache]       = useState(null)
 
-  // Carga todo en cache una sola vez al abrir
+  const [error, setError]       = useState(false)
+
+  // Carga todo en cache al abrir
   const loadCache = useCallback(async () => {
-    if (cache) return cache
+    if (cache && Date.now() - cache.at < CACHE_MS) return
     setLoading(true)
-    const [prodSnap, salesSnap, purchSnap] = await Promise.all([
-      getDocs(query(collection(db, 'products'), orderBy('name'), limit(500))),
+    setError(false)
+    try {
+    const none = { docs: [] }
+    const [prodSnap, salesSnap, purchSnap, suppSnap] = await Promise.all([
+      getDocs(query(collection(db, 'products'), orderBy('name'), limit(3000))),
       getDocs(query(collection(db, 'sales'), orderBy('createdAt', 'desc'), limit(200))),
-      getDocs(query(collection(db, 'purchases'), orderBy('createdAt', 'desc'), limit(200))),
+      isAdmin ? getDocs(query(collection(db, 'purchases'), orderBy('createdAt', 'desc'), limit(200))) : none,
+      isAdmin ? getDocs(query(collection(db, 'suppliers'), orderBy('name'))) : none,
     ])
-    const data = {
+    setCache({
+      at:        Date.now(),
       products:  prodSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       sales:     salesSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((s) => s.status !== 'void'),
-      purchases: purchSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      purchases: purchSnap.docs.map((d) => normalizePurchase({ id: d.id, ...d.data() })),
+      suppliers: suppSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+    })
+    } catch (err) {
+      console.error(err)
+      setError(true)
+    } finally {
+      setLoading(false)
     }
-    setCache(data)
-    setLoading(false)
-    return data
-  }, [cache])
+  }, [cache, isAdmin])
 
   const open = useCallback(async () => {
     setIsOpen(true)
@@ -38,41 +55,22 @@ export function useGlobalSearch() {
   const close = useCallback(() => {
     setIsOpen(false)
     setTerm('')
-    setResults({ products: [], sales: [], purchases: [] })
+    setResults(EMPTY)
   }, [])
 
   // Buscar cuando cambia el término
   useEffect(() => {
     if (!cache || !term.trim()) {
-      setResults({ products: [], sales: [], purchases: [] })
+      setResults(EMPTY)
       return
     }
-    const q = normalize(term)
-
-    const products = cache.products
-      .filter((p) =>
-        normalize(p.name).includes(q) ||
-        normalize(p.category).includes(q) ||
-        normalize(p.barcode).includes(q)
-      )
-      .slice(0, 5)
-
-    const sales = cache.sales
-      .filter((s) =>
-        s.items?.some((i) => normalize(i.name).includes(q)) ||
-        normalize(String(s.receipt)).includes(q)
-      )
-      .slice(0, 4)
-
-    const purchases = cache.purchases
-      .filter((p) =>
-        normalize(p.supplier).includes(q) ||
-        p.items?.some((i) => normalize(i.name).includes(q)) ||
-        normalize(p.notes).includes(q)
-      )
-      .slice(0, 4)
-
-    setResults({ products, sales, purchases })
+    const names = (items) => items?.map((i) => i.name).join(' ')
+    setResults({
+      products:  cache.products.filter((p) => matchesSearch(term, p.name, p.category, p.barcode)).slice(0, 6),
+      sales:     cache.sales.filter((s) => matchesSearch(term, names(s.items), String(s.receipt || ''))).slice(0, 4),
+      purchases: cache.purchases.filter((p) => matchesSearch(term, p.supplier, names(p.items), p.notes)).slice(0, 4),
+      suppliers: cache.suppliers.filter((s) => matchesSearch(term, s.name, s.contact, s.category)).slice(0, 4),
+    })
   }, [term, cache])
 
   // Atajo de teclado Cmd+K / Ctrl+K
@@ -89,7 +87,7 @@ export function useGlobalSearch() {
   }, [isOpen, open, close])
 
   const totalResults =
-    results.products.length + results.sales.length + results.purchases.length
+    results.products.length + results.sales.length + results.purchases.length + results.suppliers.length
 
-  return { isOpen, open, close, term, setTerm, results, loading, totalResults }
+  return { isOpen, open, close, term, setTerm, results, loading, error, totalResults }
 }

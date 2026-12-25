@@ -10,17 +10,16 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const unsub = onAuth(async (u) => {
+      // Si no se puede leer el rol se asume el más limitado
+      const r = u ? await getUserRole(u).catch(() => 'operador') : null
+      setRole(r)
       setUser(u)
-      if (u) {
-        const r = await getUserRole(u)
-        setRole(r)
-      } else {
-        setRole(null)
-      }
       setLoading(false)
     })
 
-    const timeout = setTimeout(() => setLoading(false), 5000)
+    // Red de seguridad por si Firebase no responde. Con 5 segundos, una
+    // conexión lenta mandaba al login teniendo la sesión abierta.
+    const timeout = setTimeout(() => setLoading(false), 20000)
 
     return () => {
       unsub()
@@ -29,7 +28,7 @@ export function AuthProvider({ children }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, role, loading }}>
+    <AuthContext.Provider value={{ user, role, isAdmin: role === 'admin', loading }}>
       {children}
     </AuthContext.Provider>
   )

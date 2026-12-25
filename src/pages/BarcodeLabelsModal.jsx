@@ -3,9 +3,9 @@ import JsBarcode from 'jsbarcode'
 import { updateProduct } from '../firebase/products'
 import { isValidEAN13, generateInternalCodes } from '../lib/barcodes'
 import { Button, Badge } from '../components/ui'
+import { fmt } from '../lib/format'
+import { matchesSearch } from '../lib/text'
 
-const fmt = (n) =>
-  new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n)
 
 // Tamaño de etiqueta pedido: 8 cm de ancho × 4,2 cm de alto
 const LABEL_W = 80 // mm
@@ -74,9 +74,9 @@ function barcodeSVG(code) {
 const escapeHtml = (s) => String(s || '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
-export default function BarcodeLabelsModal({ products, onClose }) {
+export default function BarcodeLabelsModal({ products: initialProducts, initialQty = {}, onClose }) {
   const [search, setSearch]   = useState('')
-  const [qty, setQty]         = useState({})   // { productId: cantidad de etiquetas }
+  const [qty, setQty]         = useState(initialQty) // { productId: cantidad de etiquetas }
   const [layout, setLayout]   = useState('hoja')  // 'hoja' | 'rollo'
   const [paper, setPaper]     = useState('carta') // 'carta' | 'a4'
   const [showPrice, setShowPrice] = useState(true)
@@ -84,12 +84,17 @@ export default function BarcodeLabelsModal({ products, onClose }) {
   const [generating, setGenerating] = useState(false)
   const [error, setError]     = useState('')
   const [msg, setMsg]         = useState('')
-
-  const filtered = products.filter((p) =>
-    p.name.toLowerCase().includes(search.toLowerCase()) ||
-    p.category?.toLowerCase().includes(search.toLowerCase()) ||
-    p.barcode?.includes(search)
+  // Códigos recién asignados: Compras no recibe los productos en vivo
+  const [newCodes, setNewCodes] = useState({})
+  const products = useMemo(
+    () => initialProducts.map((p) => (newCodes[p.id] ? { ...p, barcode: newCodes[p.id] } : p)),
+    [initialProducts, newCodes]
   )
+
+  // Los que ya vienen con cantidad van primero
+  const filtered = products
+    .filter((p) => matchesSearch(search, p.name, p.category, p.barcode))
+    .sort((a, b) => Boolean(initialQty[b.id]) - Boolean(initialQty[a.id]))
 
   const seleccionados = useMemo(
     () => products.filter((p) => (qty[p.id] || 0) > 0),
@@ -117,6 +122,7 @@ export default function BarcodeLabelsModal({ products, onClose }) {
       const nuevos     = generateInternalCodes(sinCodigo.length, existentes)
       for (let i = 0; i < sinCodigo.length; i++) {
         await updateProduct(sinCodigo[i].id, { barcode: nuevos[i] })
+        setNewCodes((prev) => ({ ...prev, [sinCodigo[i].id]: nuevos[i] }))
       }
       setMsg(`${nuevos.length} código${nuevos.length !== 1 ? 's' : ''} interno${nuevos.length !== 1 ? 's' : ''} asignado${nuevos.length !== 1 ? 's' : ''}`)
       setTimeout(() => setMsg(''), 4000)

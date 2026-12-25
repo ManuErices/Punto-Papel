@@ -11,6 +11,7 @@ import Suppliers from './pages/Suppliers'
 import Treasury from './pages/Treasury'
 import Reports from './pages/Reports'
 import RCVImport from './pages/RCVImport'
+import Users from './pages/Users'
 import { useNavigate } from 'react-router-dom'
 
 function NotFound() {
@@ -40,6 +41,12 @@ function ProtectedRoute({ children }) {
   return user ? children : <Navigate to="/login" replace />
 }
 
+// Pantallas solo para administradores
+function AdminRoute({ children }) {
+  const { isAdmin } = useAuth()
+  return isAdmin ? children : <Navigate to="/" replace />
+}
+
 function App() {
   return (
     <ThemeProvider>
@@ -58,11 +65,12 @@ function App() {
               <Route index              element={<Dashboard />} />
               <Route path="pos"         element={<POS />} />
               <Route path="inventario"  element={<Inventory />} />
-              <Route path="compras"     element={<Purchases />} />
-              <Route path="proveedores" element={<Suppliers />} />
+              <Route path="compras"     element={<AdminRoute><Purchases /></AdminRoute>} />
+              <Route path="proveedores" element={<AdminRoute><Suppliers /></AdminRoute>} />
               <Route path="tesoreria"   element={<Treasury />} />
-              <Route path="reportes"    element={<Reports />} />
-              <Route path="importar-sii" element={<RCVImport />} />
+              <Route path="reportes"    element={<AdminRoute><Reports /></AdminRoute>} />
+              <Route path="importar-sii" element={<AdminRoute><RCVImport /></AdminRoute>} />
+              <Route path="usuarios"    element={<AdminRoute><Users /></AdminRoute>} />
               <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>
