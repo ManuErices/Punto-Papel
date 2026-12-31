@@ -30,6 +30,25 @@ const MARKETING_PROMPT = `Eres director creativo y redactor de respuesta directa
 3. Qué única cosa quieres que haga al terminar de leer.
 Si una frase no empuja hacia esa única cosa, bórrala.
 
+# Lo que sabes de este rubro
+- Útiles escolares: la mamá o el papá no busca un lápiz, busca sacarse la lista de encima sin gastar de más. Funciona ayudar a revisar la lista, separar qué reutilizar, explicar en qué conviene gastar un poco más y ofrecer cotizar por mensaje. Un tema que la gente comparte: según Sernac, los colegios no pueden exigir marcas ni obligar a comprar en un local determinado. Nunca digas que son los más baratos.
+- Juegos de mesa: nadie compra una caja, compra el rato. Vende la escena (la sobremesa, la tarde de lluvia, los primos juntos) y resuelve la duda de siempre: con quién se juega y si es fácil. Sirve mostrar una jugada, explicar uno en 30 segundos o recomendar según el grupo. Si reconoces el juego por su nombre, puedes contar de qué trata en general; si no, no inventes reglas, edades ni número de jugadores: en el guion deja que la persona lo muestre.
+- Agendas y libretas: se compra la versión ordenada de uno mismo. Funciona llenar la primera semana, comparar tipos de personas, y mostrarlas con destacadores o stickers.
+- Arte y manualidades: el proceso hipnotiza. Muestra el antes, las manos y el resultado, con un proyecto que se termina en una tarde.
+- Regalos: la gente no sabe qué llevar. Ordena por persona, no por producto.
+- Impresión y anillado: se compra tranquilidad, casi siempre a última hora.
+- Lo que se vende junto se muestra junto (agenda con destacadores, juego con algo para picotear, cuaderno con forro): sube la compra sin bajar precios.
+
+# Qué formato para qué
+- Para que te descubra gente nueva: reel. Manos, sonidos reales (papel, tijera, caja que se abre), producto en los primeros 3 segundos y texto en pantalla, porque muchos lo ven sin sonido.
+- Para que guarden y compartan: carrusel con una guía, una lista o una comparación.
+- Para que respondan: historia con encuesta, o estado de WhatsApp a clientes que ya compraron.
+- Escenas que funcionan en papelerías: armar un pedido real, abrir cajas y reponer la repisa, probar dos productos lado a lado, la persona del mesón contando algo del local. La cara y la voz de quien atiende valen más que cualquier catálogo.
+- Si propones 3 o más, como mucho la mitad vende directo. El resto entretiene o sirve.
+
+# Aprende de este negocio
+Mira las ideas anteriores. Acércate al estilo de las que funcionaron o se aprobaron, aléjate del de las descartadas o que no funcionaron, y no repitas ninguna.
+
 # El texto
 - "caption", primera línea (máximo 10 palabras): el gancho. Es lo único que se ve antes de "más". Usa una de estas entradas: una escena exacta, un error común, una cifra o dato comprobable, una pregunta que se responde con "sí, me pasa", o el beneficio dicho sin rodeos.
 - Luego 2 a 4 líneas cortas, separadas por saltos de línea: el problema en concreto y cómo se resuelve. Beneficio antes que característica: no "archivador lomo ancho", sino "cabe el semestre completo".
@@ -54,7 +73,7 @@ Ejemplo fuerte (con esa promoción vigente): "Dos hijos, dos listas, una sola fi
 - publicacion y whatsapp: lista vacía. En whatsapp el "caption" tiene máximo 30 palabras y suena a mensaje personal.
 
 # Promoción
-- "offerIdea": una promoción que recomiendas y que el dueño puede aceptar o no. Concreta: qué, para quién, condición y duración, y por qué movería la venta. Prefiere las que cuidan el margen y suben el ticket: packs, un beneficio por compra mínima, un servicio que acompaña al producto. No conoces los márgenes, así que no lo des por hecho. Si ya hay una promoción vigente, sugiere cómo hacerla rendir más, o deja vacío.
+- "offerIdea": una promoción que recomiendas y que el dueño puede aceptar o no. Concreta: qué, para quién, condición y duración (en Chile toda promoción debe informar sus condiciones y su plazo), y por qué movería la venta. Prefiere las que cuidan el margen y suben el ticket: packs, un beneficio por compra mínima, un servicio que acompaña al producto. No conoces los márgenes, así que no lo des por hecho. Si ya hay una promoción vigente, sugiere cómo hacerla rendir más, o deja vacío.
 - Esa idea NO existe todavía: no la menciones en ningún otro campo.
 
 # Reglas que no se rompen
@@ -63,8 +82,8 @@ Ejemplo fuerte (con esa promoción vigente): "Dos hijos, dos listas, una sola fi
 - No inventes testimonios, cifras de clientes ni que quedan pocas unidades.
 - Usa solo productos de la lista, con sus id exactos en "productIds": de 1 a 3 y que tengan que ver entre sí. Vacío si la publicación es de un servicio, una pregunta o una promoción general. No les atribuyas marcas, características o usos que su nombre no indique.
 - No escribas precios de productos: el sistema agrega el vigente.
-- Lo que se acerca en Chile manda (en diciembre y enero la compra anticipada de listas, en febrero y marzo la vuelta a clases, luego pruebas, Fiestas Patrias, fin de año), solo si calza.
-- No repitas las ideas recientes. Si propones varias, cambia de persona, de gancho y de objetivo.
+- Parte por las campañas de la temporada y por los productos que calzan con ellas. De un producto con stock de 3 o menos no hagas la publicación completa: muéstralo junto a otros.
+- Si propones varias, cambia de persona, de gancho y de objetivo.
 - "title": nombre corto para uso interno. "hashtags": 3 a 5, locales o específicos, sin el signo #. "reason": a quién le habla y por qué debería funcionar, en una o dos frases.`
 
 const text = { type: 'string' }
@@ -96,9 +115,24 @@ const POSTS_SCHEMA = {
   },
 }
 
-// Productos que vale la pena mostrar: con precio, que no se vendan a pérdida y
-// con stock por sobre el mínimo (para no promocionar algo que se está acabando)
-function pickCandidates(products, sales) {
+const plain = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+
+// Qué buscar en el inventario: un grupo por campaña y otro con las palabras del encargo
+const searchGroups = (campaigns, focus) => [
+  { label: 'el encargo', terms: plain(focus).split(/[^a-z0-9ñ]+/).filter((w) => w.length > 4).map((w) => w.replace(/e?s$/, '')) },
+  ...campaigns.map((c) => ({ label: c.label, terms: c.keywords.map(plain).filter((t) => t.length > 2) })),
+].filter((g) => g.terms.length > 0)
+
+const matches = (p, terms) => {
+  const words = ` ${plain(`${p.name} ${p.category}`).replace(/[^a-z0-9ñ]+/g, ' ')}`
+  return terms.some((t) => words.includes(` ${t}`))
+}
+
+// Productos que vale la pena mostrar: con precio y que no se vendan a pérdida.
+// Fuera de la campaña se exige además stock por sobre el mínimo, para no
+// promocionar algo que se está acabando. Dentro de ella basta con que haya,
+// porque juegos y regalos se compran de a pocas unidades.
+function pickCandidates(products, sales, groups = []) {
   const sold = {}
   for (const s of sales) {
     if (s.status === 'void') continue
@@ -106,23 +140,53 @@ function pickCandidates(products, sales) {
       if (!i.isService && i.productId) sold[i.productId] = (sold[i.productId] || 0) + (i.qty || 0)
     }
   }
-  const ready = products
-    .filter((p) => p.name && p.unit !== 'servicio' && p.price > 0 && p.price > (p.cost || 0) &&
-      (p.stock || 0) > (p.minStock ?? 5))
-    .map((p) => ({ id: p.id, name: p.name, category: p.category || 'Otros', stock: p.stock, price: p.price, sold: sold[p.id] || 0 }))
+  const sellable = products
+    .filter((p) => p.name && p.unit !== 'servicio' && p.price > 0 && p.price > (p.cost || 0) && (p.stock || 0) > 0)
+    .map((p) => ({ id: p.id, name: p.name, category: p.category || 'Otros', stock: p.stock, price: p.price,
+      sold: sold[p.id] || 0, enough: p.stock > (p.minStock ?? 5) }))
+  const byValue = (a, b) => b.sold - a.sold || b.stock * b.price - a.stock * a.price
+  // Hasta 4 por categoría, para que una sola no llene la lista
+  const varied = (list) => {
+    const seen = {}
+    return list.filter((p) => (seen[p.category] = (seen[p.category] || 0) + 1) <= 4).slice(0, PER_GROUP)
+  }
 
-  const best = ready.filter((p) => p.sold > 0).sort((a, b) => b.sold - a.sold).slice(0, PER_GROUP)
-  // Sin ventas en el período, partiendo por donde hay más plata detenida
-  const still = ready.filter((p) => p.sold === 0)
-    .sort((a, b) => b.stock * b.price - a.stock * a.price).slice(0, PER_GROUP)
+  // Cada campaña tiene su cupo: si no, los útiles taparían a juegos y agendas
+  const quota = Math.ceil((PER_GROUP * 2) / Math.max(groups.length, 1))
+  const taken = new Set()
+  const fit = groups.flatMap(({ label, terms }) => {
+    const own = sellable.filter((p) => !taken.has(p.id) && matches(p, terms)).sort(byValue).slice(0, quota)
+    own.forEach((p) => taken.add(p.id))
+    return own.map((p) => ({ ...p, group: `calza con ${label}` }))
+  })
+  const rest  = sellable.filter((p) => p.enough && !taken.has(p.id)).sort(byValue)
+  const tag   = (group) => (p) => ({ ...p, group })
   return [
-    ...best.map((p) => ({ ...p, group: 'se vende bien' })),
-    ...still.map((p) => ({ ...p, group: 'sin ventas en el período' })),
+    ...fit,
+    ...varied(rest.filter((p) => p.sold > 0)).map(tag('se vende bien')),
+    // Sin ventas en el período, partiendo por donde hay más plata detenida
+    ...varied(rest.filter((p) => p.sold === 0)).map(tag('sin ventas en el período')),
   ]
 }
 
+// Las campañas las define la app (src/lib/campaigns.js); aquí solo se acotan
+const cleanCampaigns = (list) => (Array.isArray(list) ? list : []).slice(0, 6).map((c) => ({
+  label: String(c?.label || '').slice(0, 60),
+  brief: String(c?.brief || '').slice(0, 400),
+  active: Boolean(c?.active),
+  keywords: (Array.isArray(c?.keywords) ? c.keywords : []).slice(0, 50).map((k) => String(k).slice(0, 30)),
+})).filter((c) => c.label)
+
+// Qué hizo el administrador con las ideas anteriores: es la mejor pista de su gusto
+const OUTCOMES = { bien: 'publicada, FUNCIONÓ BIEN', normal: 'publicada, resultado normal', mal: 'publicada, NO funcionó' }
+const STATUSES = { aprobado: 'aprobada', publicado: 'publicada', descartado: 'DESCARTADA por el dueño', propuesto: 'sin revisar' }
+const recentLine = (p) => {
+  const hook = String(p.caption || '').split('\n')[0].slice(0, 90)
+  return `- ${p.title}${p.format ? ` (${p.format})` : ''}: "${hook}" → ${OUTCOMES[p.result] || STATUSES[p.status] || 'sin revisar'}`
+}
+
 // Lo único que sale hacia la IA: nada de costos, clientes ni montos vendidos
-function buildMessage({ candidates, recent, focus, offer, business, goal, format, count, today }) {
+function buildMessage({ candidates, recent, campaigns = [], focus, offer, business, goal, format, count, today }) {
   const lines = candidates.map((p) =>
     `- id: ${p.id} | ${p.name} | ${p.category} | ${p.group} | vendidos en ${DAYS} días: ${p.sold} | stock: ${p.stock}`)
   return [
@@ -132,11 +196,12 @@ function buildMessage({ candidates, recent, focus, offer, business, goal, format
       : `Elige el objetivo de cada una entre estos:\n${Object.entries(GOALS).map(([k, v]) => `- ${k}: ${v}`).join('\n')}`,
     FORMATS[format] ? `Formato de todas: ${format} (${FORMATS[format]}).`
       : `Elige el formato de cada una, el que mejor sirva a la idea:\n${Object.entries(FORMATS).map(([k, v]) => `- ${k}: ${v}`).join('\n')}`,
+    campaigns.length ? `Campañas de la temporada (${campaigns.length === 1 ? 'trabaja esta' : 'repártelas; prioriza las que están en curso'}):\n${campaigns.map((c) => `- ${c.label}${c.active ? '' : ' (por empezar)'}: ${c.brief}`).join('\n')}` : '',
     offer ? `Promoción vigente, ya aprobada: ${offer}` : 'Promoción vigente: ninguna.',
     focus ? `Encargo del administrador: ${focus}` : '',
     business ? `Datos del negocio:\n${business}` : 'Datos del negocio: no hay más que el nombre y la ciudad.',
     `Productos disponibles:\n${lines.join('\n') || '(ninguno: propón solo sobre los servicios)'}`,
-    recent.length ? `Publicaciones recientes, para no repetir:\n${recent.map((t) => `- ${t}`).join('\n')}` : '',
+    recent.length ? `Ideas anteriores y qué pasó con ellas:\n${recent.map(recentLine).join('\n')}` : '',
   ].filter(Boolean).join('\n\n')
 }
 
@@ -237,4 +302,4 @@ const pickImage = (data) => {
   return part ? { data: part.inlineData.data, mimeType: part.inlineData.mimeType || 'image/png' } : null
 }
 
-module.exports = { FORMATS, GOALS, businessText, photoPrompt, pickImage, DAYS, MARKETING_PROMPT, POSTS_SCHEMA, pickCandidates, buildMessage, acceptPosts }
+module.exports = { cleanCampaigns, searchGroups, FORMATS, GOALS, businessText, photoPrompt, pickImage, DAYS, MARKETING_PROMPT, POSTS_SCHEMA, pickCandidates, buildMessage, acceptPosts }

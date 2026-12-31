@@ -124,12 +124,14 @@ export const HELP_CONTENT = {
     sections: [
       { heading: 'Paso a paso', items: [
         '1. La primera vez, completa "Datos del negocio": la IA solo ofrece lo que esté escrito ahí',
-        '2. Escribe la promoción vigente y el tema, si los hay. Elige objetivo y formato, y presiona "Generar ideas"',
+        '2. Elige una campaña o deja "Según la fecha". Escribe la promoción vigente, si la hay, y presiona "Generar ideas"',
         '3. Revisa cada idea: puedes editarla, aprobarla o descartarla',
         '4. En "Aprobadas", presiona "Crear imagen" y descárgala o compártela',
         '5. Presiona "Copiar texto" y pégalo en Instagram o Facebook junto a la imagen',
         '6. Vuelve y presiona "Ya la publiqué"',
+        '7. Unos días después, en "Publicadas", marca si trajo mensajes o ventas: la IA aprende de eso',
       ] },
+      { heading: 'Campañas e ideas', text: 'Las campañas cambian solas según la época del año y eligen los productos que calzan. En "Ideas para librerías y tiendas de juegos" hay publicaciones listas para adaptar, sobre todo videos.' },
       { heading: 'La imagen', text: 'Elige entre cuatro diseños: Impacto (oscuro y llamativo), Oferta (el descuento gigante), Vitrina (producto sobre un podio) y Tono (todo en un color). La etiqueta muestra el precio más bajo, o lo que escribas, como "10% dcto". Puedes cambiar los textos, el color y el tamaño, o agregar una foto tuya: la foto no se guarda en el sistema.' },
       { heading: 'Fotos con IA', text: 'Elige el diseño y el color, describe los objetos y presiona "Crear foto con IA". Cada una se cobra aparte y se pierde al recargar la página, así que descarga la imagen cuando te guste. Para mostrar un producto exacto, usa una foto real.' },
       { heading: 'Carruseles, historias y reels', text: 'Los carruseles y las historias traen varias láminas: revísalas una por una y se descargan todas juntas, numeradas. Los reels traen un guion para grabar con el teléfono, y la imagen sirve de portada.' },
