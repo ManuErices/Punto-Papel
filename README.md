@@ -20,6 +20,7 @@ ERP para librería con centro de impresiones. San Fernando, Chile.
 | Tesorería | ✅ Listo |
 | Reportes | ✅ Listo |
 | Compras | 🔜 Próximo sprint |
+| Marketing (ideas con IA, publicación manual) | ✅ Listo |
 
 ## Setup
 
@@ -84,6 +85,7 @@ sales/      — ventas registradas
 purchases/  — pedidos a proveedores (próximo sprint)
 cashflow/   — movimientos de caja
 config/     — configuración del negocio
+marketing_posts/ — ideas de publicaciones y su estado
 ```
 
 ---

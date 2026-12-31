@@ -11,6 +11,7 @@ import Suppliers from './pages/Suppliers'
 import Treasury from './pages/Treasury'
 import Reports from './pages/Reports'
 import RCVImport from './pages/RCVImport'
+import Marketing from './pages/Marketing'
 import Users from './pages/Users'
 import { useNavigate } from 'react-router-dom'
 
@@ -69,6 +70,7 @@ function App() {
               <Route path="proveedores" element={<AdminRoute><Suppliers /></AdminRoute>} />
               <Route path="tesoreria"   element={<Treasury />} />
               <Route path="reportes"    element={<AdminRoute><Reports /></AdminRoute>} />
+              <Route path="marketing"   element={<AdminRoute><Marketing /></AdminRoute>} />
               <Route path="importar-sii" element={<AdminRoute><RCVImport /></AdminRoute>} />
               <Route path="usuarios"    element={<AdminRoute><Users /></AdminRoute>} />
               <Route path="*" element={<NotFound />} />

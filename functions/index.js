@@ -1,8 +1,10 @@
 const { onCall, HttpsError } = require('firebase-functions/v2/https')
 const admin  = require('firebase-admin')
+const { Timestamp, FieldValue } = require('firebase-admin/firestore')
 const axios  = require('axios')
 const xml2js = require('xml2js')
 const { toPurchaseItem } = require('./rcvItems')
+const marketing = require('./marketing')
 
 admin.initializeApp()
 const db = admin.firestore()
@@ -487,5 +489,92 @@ exports.importarFactura = onCall(callOpts, async (request) => {
     if (err instanceof HttpsError) throw err
     console.error('Error importarFactura:', err.message)
     throw new HttpsError('internal', err.message)
+  }
+})
+
+// ─── Función 6: Sugerir publicaciones para redes sociales ─────────────────────
+// Lee inventario y ventas, le pide ideas a la IA y las deja guardadas como
+// propuestas. No publica nada: eso lo decide una persona desde Marketing.
+exports.suggestPosts = onCall(
+  { ...callOpts, timeoutSeconds: 300, memory: '512MiB' },
+  async (request) => {
+  requireAdmin(request)
+
+  const count = Math.min(Math.max(Math.round(Number(request.data?.count)) || 3, 1), 5)
+  const focus = String(request.data?.focus || '').trim().slice(0, 300)
+
+  const apiKey = process.env.ANTHROPIC_API_KEY
+  if (!apiKey) {
+    throw new HttpsError('failed-precondition', 'Falta configurar ANTHROPIC_API_KEY en las Cloud Functions')
+  }
+
+  try {
+    const since = Timestamp.fromMillis(Date.now() - marketing.DAYS * 86400000)
+    const posts = db.collection('marketing_posts')
+    const [products, sales, recent] = await Promise.all([
+      db.collection('products').get(),
+      db.collection('sales').where('createdAt', '>=', since).select('items', 'status').get(),
+      posts.orderBy('createdAt', 'desc').limit(20).get(),
+    ])
+    const candidates = marketing.pickCandidates(
+      products.docs.map((d) => ({ ...d.data(), id: d.id })),
+      sales.docs.map((d) => d.data()),
+    )
+
+    const response = await axios.post(
+      'https://api.anthropic.com/v1/messages',
+      {
+        model:         AI_MODEL,
+        max_tokens:    16000,
+        system:        marketing.MARKETING_PROMPT,
+        output_config: { format: { type: 'json_schema', schema: marketing.POSTS_SCHEMA } },
+        messages: [{ role: 'user', content: marketing.buildMessage({
+          candidates, focus, count,
+          recent: recent.docs.map((d) => d.data().title),
+          today:  new Date().toLocaleDateString('es-CL', { timeZone: 'America/Santiago', dateStyle: 'full' }),
+        }) }],
+      },
+      {
+        headers: {
+          'x-api-key':         apiKey,
+          'anthropic-version': '2023-06-01',
+          'Content-Type':      'application/json',
+        },
+        timeout: 240000,
+      }
+    )
+
+    if (response.data?.stop_reason !== 'end_turn') {
+      console.error('suggestPosts incompleto:', response.data?.stop_reason)
+      throw new HttpsError('internal', 'La IA no terminó la respuesta. Intenta de nuevo.')
+    }
+    const raw = (response.data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('')
+    let parsed
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      console.error('Respuesta no-JSON en suggestPosts:', raw.slice(0, 500))
+      throw new HttpsError('internal', 'La IA no devolvió un formato válido. Intenta de nuevo.')
+    }
+
+    const accepted = marketing.acceptPosts(parsed.posts, { candidates, focus, count })
+    if (accepted.length === 0) {
+      throw new HttpsError('internal', 'Ninguna idea pasó la revisión de productos y precios. Intenta de nuevo.')
+    }
+
+    const batch = db.batch()
+    accepted.forEach((p) => batch.set(posts.doc(), {
+      ...p,
+      status:    'propuesto',
+      focus:     focus || null,
+      createdBy: request.auth.uid,
+      createdAt: FieldValue.serverTimestamp(),
+    }))
+    await batch.commit()
+    return { created: accepted.length, requested: count }
+  } catch (err) {
+    if (err instanceof HttpsError) throw err
+    console.error('Error suggestPosts:', err.response?.data || err.message)
+    throw new HttpsError('internal', err.response?.data?.error?.message || err.message)
   }
 })

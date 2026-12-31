@@ -31,6 +31,7 @@ const NAV = [
     section: 'Análisis',
     items: [
       { to: '/reportes', label: 'Reportes', icon: <IconReports />, admin: true },
+      { to: '/marketing', label: 'Marketing', icon: <IconMarketing />, admin: true },
     ],
   },
   {
@@ -134,4 +135,7 @@ function IconSII() {
 }
 function IconReports() {
   return <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M2 12l3-4 3 2 3-5 3 3"/></svg>
+}
+function IconMarketing() {
+  return <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M2 6v4h3l7 3V3L5 6H2z"/><path d="M5 10v3"/></svg>
 }
