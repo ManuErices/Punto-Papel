@@ -600,10 +600,10 @@ exports.generatePostPhoto = onCall(
     const { data } = await axios.post(
       `https://aiplatform.googleapis.com/v1/projects/${process.env.GCLOUD_PROJECT}/locations/global/publishers/google/models/${IMAGE_MODEL}:generateContent`,
       {
-        contents: [{ role: 'user', parts: [{ text: marketing.photoPrompt(description) }] }],
+        contents: [{ role: 'user', parts: [{ text: marketing.photoPrompt(description, request.data?.style) }] }],
         generationConfig: {
           responseModalities: ['TEXT', 'IMAGE'],
-          imageConfig: { aspectRatio: request.data?.vertical ? '1:1' : '16:9' },
+          imageConfig: { aspectRatio: '4:5' },
         },
       },
       { headers: { Authorization: `Bearer ${token}` }, timeout: 150000 }
