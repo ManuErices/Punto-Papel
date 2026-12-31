@@ -5,6 +5,7 @@ import { subscribePosts, suggestPosts, updatePost, markPublished, subscribeBusin
 import PostImageModal from './PostImageModal'
 import { Card, Button, Badge, Notice, Spinner, Chips, Field, Modal, inputCls } from '../components/ui'
 import { POST_FORMATS, POST_GOALS, postText, postWarnings, pricedProducts } from '../lib/marketing'
+import { campaignsFor, RECIPES } from '../lib/campaigns'
 import { fmtDate, plural } from '../lib/format'
 
 const TABS = [
@@ -13,6 +14,16 @@ const TABS = [
   { key: 'publicado',  label: 'Publicadas',  empty: 'Aquí quedará lo que vayas publicando.' },
   { key: 'descartado', label: 'Descartadas', empty: 'No has descartado ideas.' },
 ]
+
+// La IA lee esta respuesta la próxima vez (OUTCOMES en functions/marketing.js)
+const RESULTS = [
+  { key: 'bien', label: 'Sí, harto' }, { key: 'normal', label: 'Algo' }, { key: 'mal', label: 'No' },
+]
+
+const campaignLabel = (c) => {
+  if (!c.active) return `${c.label} (en ${plural(c.startsIn, 'día', 'días')})`
+  return c.event ? `${c.label} (${c.daysLeft === 0 ? 'hoy' : `faltan ${plural(c.daysLeft, 'día', 'días')}`})` : c.label
+}
 
 const SAVE_ERROR = 'No se pudo guardar. Revisa la conexión e intenta de nuevo.'
 
@@ -25,6 +36,8 @@ export default function Marketing() {
   const [offer, setOffer]       = useState('')
   const [goal, setGoal]         = useState('')
   const [format, setFormat]     = useState('')
+  const [campaign, setCampaign] = useState('') // '': las de la fecha
+  const campaigns = useMemo(() => campaignsFor(), [])
   const [business, setBusiness] = useState(null)
   const [editingBusiness, setEditingBusiness] = useState(false)
   const [count, setCount]       = useState(3)
@@ -47,7 +60,11 @@ export default function Marketing() {
   const generate = async () => {
     setWorking(true); setNotice(null)
     try {
-      const { created, requested } = await suggestPosts({ focus, offer, goal, format, count })
+      const { created, requested } = await suggestPosts({
+        focus, offer, goal, format, count,
+        campaigns: campaigns.filter((c) => (campaign ? c.key === campaign : c.active))
+          .map(({ label, brief, keywords, active }) => ({ label, brief, keywords, active })),
+      })
       setTab('propuesto')
       setNotice({ variant: 'ok', text: `${plural(created, 'idea nueva', 'ideas nuevas')} por revisar.` +
         (created < requested ? ' El resto se descartó porque no calzaba con el inventario o prometía algo que no indicaste.' : '') })
@@ -94,10 +111,19 @@ export default function Marketing() {
       )}
 
       <Card>
+        <div className="flex flex-col gap-1 mb-3">
+          <span className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-white/40">Campaña</span>
+          <Chips value={campaign} onChange={setCampaign} disabled={working}
+            options={[{ key: '', label: 'Según la fecha' }, ...campaigns.map((c) => ({ key: c.key, label: campaignLabel(c) }))]} />
+          {campaign && <p className="text-[11px] text-gray-500 dark:text-white/40 mt-1">{campaigns.find((c) => c.key === campaign).brief}</p>}
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Promoción vigente (opcional)">
             <input value={offer} onChange={(e) => setOffer(e.target.value)} maxLength={500} disabled={working}
               placeholder="Ej: 10% en la lista escolar completa, hasta el 31 de enero" className={inputCls} />
+            {offer.trim() && !/hasta|\bdel?\b.*\bal\b|solo (hoy|este|el)|agotar/i.test(offer) && (
+              <span className="text-[11px] text-amber-600 dark:text-amber-400">Agrega hasta cuándo dura: la ley pide informar las condiciones y el plazo.</span>
+            )}
           </Field>
           <Field label="Tema o encargo (opcional)">
             <input value={focus} onChange={(e) => setFocus(e.target.value)} maxLength={300} disabled={working}
@@ -126,6 +152,19 @@ export default function Marketing() {
             {working ? 'Generando...' : 'Generar ideas'}
           </Button>
         </div>
+        <details className="mt-3">
+          <summary className="cursor-pointer text-[12px] font-medium text-gray-700 dark:text-white/60">Ideas para librerías y tiendas de juegos</summary>
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {RECIPES.map((r) => (
+              <button key={r.label} type="button" disabled={working} title={r.focus}
+                onClick={() => { setGoal(r.goal); setFormat(r.format); setFocus(r.focus); setCount(1) }}
+                className="px-3 py-1.5 rounded-xl text-[12px] border bg-black/[0.03] dark:bg-white/[0.04] border-black/[0.08] dark:border-white/[0.1] text-gray-700 dark:text-white/70 hover:bg-black/[0.06] dark:hover:bg-white/[0.08] disabled:opacity-50">
+                {r.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-gray-500 dark:text-white/40 mt-2">Elige una y se completan el tema, el objetivo y el formato.</p>
+        </details>
         {working && <p role="status" className="text-[11px] text-gray-400 dark:text-white/30 mt-2">Puede tardar un par de minutos.</p>}
       </Card>
 
@@ -144,6 +183,7 @@ export default function Marketing() {
               onEdit={() => setEditing(p)} onImage={() => setImaging(p)} onCopy={copy}
               onOffer={(text) => { setOffer(text); window.scrollTo({ top: 0, behavior: 'smooth' }); setNotice({ variant: 'ok', text: 'Quedó como promoción vigente. Ajústala, revisa tu margen y genera ideas nuevas.' }) }}
               onStatus={(status) => run(() => updatePost(p.id, { status }))}
+              onResult={(result) => run(() => updatePost(p.id, { result }))}
               onPublished={(text) => run(() => markPublished(p.id, text, user.uid))} />
           ))}
         </div>
@@ -156,7 +196,7 @@ export default function Marketing() {
   )
 }
 
-function PostCard({ post, productsById, onEdit, onImage, onCopy, onOffer, onStatus, onPublished }) {
+function PostCard({ post, productsById, onEdit, onImage, onCopy, onOffer, onStatus, onResult, onPublished }) {
   const published = post.status === 'publicado'
   const text      = published ? post.publishedText : postText(post, productsById)
   const warnings  = published ? [] : postWarnings(post, productsById)
@@ -209,6 +249,10 @@ function PostCard({ post, productsById, onEdit, onImage, onCopy, onOffer, onStat
         {published && <>
           <span className="text-[11px] text-gray-400 dark:text-white/30 self-center">Publicada el {fmtDate(post.publishedAt)}</span>
           <Button variant="secondary" onClick={() => onStatus('aprobado')}>Aún no la publico</Button>
+          <div className="w-full flex flex-wrap items-center gap-2">
+            <span className="text-[11px] text-gray-500 dark:text-white/40">¿Trajo mensajes o ventas?</span>
+            <Chips options={RESULTS} value={post.result} onChange={onResult} />
+          </div>
         </>}
       </div>
     </Card>

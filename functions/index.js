@@ -504,6 +504,7 @@ exports.suggestPosts = onCall(
   const focus = String(request.data?.focus || '').trim().slice(0, 300)
   const offer = String(request.data?.offer || '').trim().slice(0, 500)
   const { goal, format } = request.data || {}
+  const campaigns = marketing.cleanCampaigns(request.data?.campaigns)
 
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
@@ -516,12 +517,13 @@ exports.suggestPosts = onCall(
     const [products, sales, recent, config] = await Promise.all([
       db.collection('products').get(),
       db.collection('sales').where('createdAt', '>=', since).select('items', 'status').get(),
-      posts.orderBy('createdAt', 'desc').limit(20).get(),
+      posts.orderBy('createdAt', 'desc').limit(40).get(),
       db.doc('config/marketing').get(),
     ])
     const candidates = marketing.pickCandidates(
       products.docs.map((d) => ({ ...d.data(), id: d.id })),
       sales.docs.map((d) => d.data()),
+      marketing.searchGroups(campaigns, focus),
     )
     const business = marketing.businessText(config.data())
 
@@ -533,8 +535,8 @@ exports.suggestPosts = onCall(
         system:        marketing.MARKETING_PROMPT,
         output_config: { format: { type: 'json_schema', schema: marketing.POSTS_SCHEMA } },
         messages: [{ role: 'user', content: marketing.buildMessage({
-          candidates, focus, offer, business, goal, format, count,
-          recent: recent.docs.map((d) => d.data().title),
+          candidates, campaigns, focus, offer, business, goal, format, count,
+          recent: recent.docs.map((d) => d.data()),
           today:  new Date().toLocaleDateString('es-CL', { timeZone: 'America/Santiago', dateStyle: 'full' }),
         }) }],
       },
