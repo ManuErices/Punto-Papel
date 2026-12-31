@@ -9,10 +9,15 @@ export const POST_FORMATS = {
 export const pricedProducts = (post, productsById) =>
   post.hidePrices ? [] : (post.productIds || []).map((id) => productsById.get(id)).filter((p) => p?.price > 0)
 
+// "ACUARELA 12 ARTEL" → "Acuarela 12 Artel". Solo toca los nombres escritos
+// enteros en mayúsculas, que en una publicación parecen un grito.
+const niceName = (name) => name !== name.toUpperCase() ? name
+  : name.toLowerCase().replace(/(^|\s)(\p{L})(?=\p{L}{2})/gu, (m, sp, c) => sp + c.toUpperCase())
+
 // Texto final para pegar en la red social, con los precios de este momento
 export function postText(post, productsById) {
   const prices = pricedProducts(post, productsById)
-    .map((p) => `• ${p.name}: ${fmt(p.price)}`)
+    .map((p) => `• ${niceName(p.name)}: ${fmt(p.price)}`)
   const tags = (post.hashtags || []).map((h) => `#${h}`).join(' ')
   return [post.caption, prices.join('\n'), tags].filter(Boolean).join('\n\n')
 }

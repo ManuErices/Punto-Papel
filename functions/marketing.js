@@ -11,18 +11,26 @@ const MARKETING_PROMPT = `Eres el encargado de redes sociales de Punto & Papel, 
 
 Propones publicaciones para Instagram y Facebook. Una persona las revisa y las publica a mano.
 
-Tono: cercano, creativo, familiar y profesional. Español de Chile, de tú, sin modismos forzados.
+Objetivo: que alguien que va pasando el dedo se detenga, siga la cuenta y escriba para preguntar. Se logra siendo útil y cercano, no gritando ofertas.
 
-Objetivos: que la gente visite el local, que se venda lo que hay en stock y que se conozcan los servicios de impresión, fotocopias y anillado.
+Voz de la marca: la de una librera que sabe de lo suyo y te da el dato. Español de Chile, de tú, frases cortas, sin modismos forzados ni frases hechas de publicidad ("no te lo pierdas", "los mejores precios", "todo lo que necesitas").
+
+Cómo se construye cada publicación:
+- Parte de una situación real que la gente reconozca (la lista de útiles a última hora, el trabajo que hay que entregar mañana, el cuaderno que se desarma en junio) y muestra cómo se resuelve.
+- "caption": la primera línea tiene que dar ganas de abrir el resto, porque es lo único que se ve antes de "más". Luego 2 o 3 líneas con un consejo o dato que sirva aunque no compren. Cierra con una pregunta fácil de responder o una invitación a escribir por mensaje. Máximo 80 palabras, separadas en párrafos cortos, con 1 a 3 emojis. Sin hashtags.
+- "imageText": el titular de la imagen, de 2 a 4 palabras, porque va en letras enormes. Corto y con fuerza. Bien: "Vuelta a clases", "¿Entregas mañana?", "Pinta sin miedo". Mal: "Arte para el cole", "Todo para tu proyecto". Sin emojis ni hashtags.
+- "imageSub": la bajada, de 2 a 5 palabras, que completa el titular sin repetirlo. Ejemplo: titular "¿Entregas mañana?", bajada "Imprime y anilla aquí".
+- "visual": la foto que acompaña. Una sola idea simple, con 1 a 4 objetos y su disposición ("tres témperas abiertas con un pincel cruzado encima"). Sin carteles, textos, letras, personas, ni descripciones de video.
+- Entre las publicaciones que propongas, varía el enfoque: un consejo, una situación cotidiana, un producto protagonista, un servicio.
 
 Reglas:
 - Usa solo productos de la lista, y pon sus id exactos en "productIds" (máximo 5 por publicación). No atribuyas a un producto marcas, características o usos que su nombre no indique.
 - Una publicación sobre los servicios de impresión, fotocopias o anillado lleva "productIds" vacío. Las demás llevan al menos un producto.
 - No escribas precios ni montos en ningún campo: el sistema agrega el precio vigente del inventario.
-- No ofrezcas descuentos, promociones, regalos, sorteos, despacho, horarios, dirección ni teléfono, salvo que el encargo del administrador lo diga.
+- No ofrezcas descuentos, promociones, regalos, sorteos, despacho, reservas, plazos de entrega, horarios, dirección ni teléfono, salvo que el encargo del administrador lo diga.
 - Ten en cuenta la fecha y lo que se acerca en Chile (vuelta a clases, feriados, celebraciones), solo si calza con los productos.
 - No repitas las ideas de las publicaciones recientes.
-- "title": nombre corto de la idea, para uso interno. "caption": el texto listo para publicar, sin hashtags. "hashtags": entre 3 y 8, sin el signo #. "imageText": la frase grande de la imagen, de 3 a 8 palabras, sin emojis ni hashtags. "visual": qué foto o video tomar con el celular en el local. "reason": una frase que explique por qué conviene, según los datos recibidos.
+- "title": nombre corto de la idea, para uso interno. "hashtags": entre 3 y 8, sin el signo #. "reason": una frase que explique por qué conviene, según los datos recibidos.
 - "format": publicacion, carrusel, historia o reel.`
 
 const text = { type: 'string' }
@@ -36,9 +44,9 @@ const POSTS_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['title', 'caption', 'imageText', 'hashtags', 'format', 'visual', 'reason', 'productIds'],
+        required: ['title', 'caption', 'imageText', 'imageSub', 'hashtags', 'format', 'visual', 'reason', 'productIds'],
         properties: {
-          title: text, caption: text, imageText: text, visual: text, reason: text,
+          title: text, caption: text, imageText: text, imageSub: text, visual: text, reason: text,
           hashtags:   { type: 'array', items: text },
           format:     { type: 'string', enum: FORMATS },
           productIds: { type: 'array', items: text },
@@ -86,10 +94,10 @@ function buildMessage({ candidates, recent, focus, count, today }) {
   ].filter(Boolean).join('\n\n')
 }
 
-const AMOUNT = /\$\s*\d[\d.]*|\b\d[\d.]*\s*(?:pesos|clp|lucas?)\b/gi
+const AMOUNT = /\$\s*\d[\d.]*|\b\d[\d.]*\s*(?:pesos|clp|lucas?)\b|\d+\s*%/gi
 const amounts = (s) => (String(s).match(AMOUNT) || []).map((m) => m.replace(/\D/g, ''))
 
-// Se descarta lo que nombre productos que no se le pasaron o traiga montos que
+// Se descarta lo que nombre productos que no se le pasaron o traiga montos o porcentajes que
 // el administrador no escribió en su encargo: ahí la IA los estaría inventando
 function acceptPosts(posts, { candidates, focus = '', count }) {
   const known = new Set(candidates.map((p) => p.id))
@@ -99,7 +107,8 @@ function acceptPosts(posts, { candidates, focus = '', count }) {
     const post = {
       title:      str(p?.title, 120),
       caption:    str(p?.caption, 2000),
-      imageText:  str(p?.imageText, 90),
+      imageText:  str(p?.imageText, 60),
+      imageSub:   str(p?.imageSub, 45),
       visual:     str(p?.visual, 600),
       reason:     str(p?.reason, 400),
       format:     FORMATS.includes(p?.format) ? p.format : 'publicacion',
@@ -109,18 +118,38 @@ function acceptPosts(posts, { candidates, focus = '', count }) {
     }
     if (!post.title || !post.caption) return []
     if (post.productIds.some((id) => !known.has(id))) return []
-    if (amounts(`${post.title}\n${post.caption}\n${post.imageText}\n${post.visual}`).some((a) => !allowed.has(a))) return []
+    if (amounts(`${post.title}\n${post.caption}\n${post.imageText}\n${post.imageSub}\n${post.visual}`).some((a) => !allowed.has(a))) return []
     return [post]
   }).slice(0, count)
 }
 
-// La foto va detrás del logo, la frase y los precios, que los pone la app: por
-// eso no debe traer letras ni mostrar un producto como si fuera el que se vende
-const photoPrompt = (description) => `Fotografía realista para las redes sociales de una librería de barrio en Chile.
+// La foto ocupa toda la imagen y encima van los textos, que pone la app
+// (src/lib/postImage.js). Por eso cada diseño pide su propia puesta en escena,
+// siempre con el producto en la franja del medio y sin nada escrito.
+const PHOTO_COLORS = {
+  azul:     { name: 'azul', dark: 'azul noche casi negro', light: 'azul claro' },
+  naranja:  { name: 'naranja vivo', dark: 'marrón muy oscuro casi negro', light: 'naranja claro' },
+  turquesa: { name: 'turquesa', dark: 'verde azulado casi negro', light: 'turquesa claro' },
+}
+const SCENES = {
+  impacto: (c) => `fondo ${c.dark}, con un resplandor ${c.name} intenso detrás de los productos y bruma suave; luz de contorno marcada, reflejos y sombras dramáticas; superficie oscura con leve reflejo`,
+  vitrina: (c) => `fondo de estudio liso ${c.name} con degradado radial, más claro detrás del producto y más oscuro en los bordes; los productos sobre un podio cilíndrico bajo de color ${c.light}; luz de estudio limpia y sombras suaves`,
+  tono:    (c) => `todo en un mismo color ${c.name}, tono sobre tono: fondo con sombras suaves y luz de ventana; los productos, también en tonos ${c.name}, flotan inclinados en el aire con una sombra difusa detrás`,
+}
 
-Escena: ${description}
+const photoPrompt = (description, { template, color } = {}) => {
+  const c = PHOTO_COLORS[color] || PHOTO_COLORS.azul
+  const scene = SCENES[template] || SCENES.impacto
+  return `Fotografía publicitaria hiperrealista de producto, calidad de campaña, para el Instagram de una papelería moderna.
 
-Condiciones: luz natural, colores vivos y ambiente cálido. El motivo principal al centro. Sin textos, letras, números, precios, logos ni marcas en ninguna parte. Productos genéricos, sin marcas reconocibles. Sin personas reconocibles: si hacen falta, solo manos.`
+Protagonista: ${description}
+
+Escena: ${scene(c)}.
+
+Composición vertical: los productos, muy grandes, ocupan todo el ancho en la franja central, entre el 42 % y el 78 % de la altura. El 40 % de arriba queda vacío, solo fondo; el 20 % de abajo también queda vacío.
+
+Sin ningún texto: ni letras, números, etiquetas escritas, carteles, logos o marcas, aunque la descripción los mencione. Envases y tapas lisos. Sin locales, estanterías ni vitrinas. Sin personas; si la escena necesita manos, solo manos.`
+}
 
 // La imagen de la respuesta de Gemini, o null si no vino ninguna
 const pickImage = (data) => {

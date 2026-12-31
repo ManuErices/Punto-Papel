@@ -79,11 +79,11 @@ export function Field({ label, children, className = '' }) {
 }
 
 // Grupo de botones para elegir una opción
-export function Chips({ options, value, onChange }) {
+export function Chips({ options, value, onChange, disabled = false }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {options.map((o) => (
-        <button key={o.key} type="button" onClick={() => onChange(o.key)} aria-pressed={value === o.key}
+        <button key={o.key} type="button" disabled={disabled} onClick={() => onChange(o.key)} aria-pressed={value === o.key}
           className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all border ${
             value === o.key
               ? 'text-white border-transparent'
