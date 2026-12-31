@@ -130,6 +130,7 @@ export const HELP_CONTENT = {
         '5. Vuelve y presiona "Ya la publiqué"',
       ] },
       { heading: 'La imagen', text: 'Se arma con el logo, la frase y los precios del inventario (hasta 4 productos, o 3 si agregas foto). Puedes cambiar el texto y el color, o agregar una foto tuya: la foto no se guarda en el sistema.' },
+      { heading: 'Fotos con IA', text: 'Describe la escena y presiona "Crear foto con IA". Cada una se cobra aparte y se pierde al recargar la página, así que descarga la imagen cuando te guste. Para mostrar un producto exacto, usa una foto real.' },
       { heading: '¿Se publica solo?', text: 'No. La app propone y tú publicas.' },
       { heading: 'Precios y stock', text: 'Los precios se toman del inventario al copiar, no los escribe la IA. Si un producto se está agotando, aparece un aviso.' },
       { heading: 'Descuentos', text: 'La IA solo los menciona si los escribes en el encargo.' },
