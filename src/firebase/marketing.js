@@ -1,5 +1,5 @@
 import {
-  collection, doc, updateDoc, query, orderBy, limit, onSnapshot, serverTimestamp,
+  collection, doc, setDoc, updateDoc, query, orderBy, limit, onSnapshot, serverTimestamp,
 } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import { db, functions } from './config'
@@ -29,3 +29,12 @@ export const updatePost = (id, data) =>
 // Se guarda el texto tal como salió, porque los precios cambian después
 export const markPublished = (id, publishedText, userId) =>
   updatePost(id, { status: 'publicado', publishedText, publishedBy: userId, publishedAt: serverTimestamp() })
+
+// Datos del negocio que la IA puede usar (ver BUSINESS_FIELDS en functions/marketing.js)
+const BUSINESS = () => doc(db, 'config', 'marketing')
+
+export const subscribeBusiness = (cb, onError) =>
+  onSnapshot(BUSINESS(), (snap) => cb(snap.data() || {}), onError)
+
+export const saveBusiness = (data) =>
+  setDoc(BUSINESS(), { ...data, updatedAt: serverTimestamp() }, { merge: true })

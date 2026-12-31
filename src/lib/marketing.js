@@ -2,8 +2,17 @@ import { fmt } from './format'
 import { isLowStock } from '../firebase/products'
 
 export const POST_FORMATS = {
-  publicacion: 'Publicación', carrusel: 'Carrusel', historia: 'Historia', reel: 'Reel',
+  publicacion: 'Publicación', carrusel: 'Carrusel', historia: 'Historia', reel: 'Reel', whatsapp: 'Estado de WhatsApp',
 }
+
+export const POST_GOALS = {
+  vender: 'Vender', consultas: 'Recibir mensajes', seguidores: 'Ganar seguidores',
+  comunidad: 'Conversar', servicios: 'Mostrar un servicio',
+}
+
+// Las láminas que se dibujan después de la portada. Las de un reel son el
+// guion del video, así que no llevan imagen.
+export const imageSlides = (post) => (post.format === 'reel' ? [] : post.slides || [])
 
 // Productos que se muestran con su precio de este momento
 export const pricedProducts = (post, productsById) =>
@@ -19,7 +28,9 @@ export function postText(post, productsById) {
   const prices = pricedProducts(post, productsById)
     .map((p) => `• ${niceName(p.name)}: ${fmt(p.price)}`)
   const tags = (post.hashtags || []).map((h) => `#${h}`).join(' ')
-  return [post.caption, prices.join('\n'), tags].filter(Boolean).join('\n\n')
+  // Con una promoción de por medio hay que aclarar que el precio es sin ella
+  if (prices.length && post.offer) prices.unshift('Precios normales:')
+  return [post.caption, prices.join('\n'), post.callToAction, tags].filter(Boolean).join('\n\n')
 }
 
 // Motivos para no publicar todavía

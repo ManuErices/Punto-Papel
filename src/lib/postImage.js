@@ -1,16 +1,23 @@
 import { fmt } from './format'
 
-// Dibuja la imagen de una publicación con una de tres plantillas. En todas el
+// Dibuja la imagen de una publicación con una de las plantillas. En todas el
 // producto es el protagonista y ocupa la franja del medio: arriba va el titular
 // y abajo la invitación. La foto con IA se pide con esa misma composición
 // (functions/marketing.js). Se arma en el navegador.
 
-export const TEMPLATES = { impacto: 'Impacto', vitrina: 'Vitrina', tono: 'Tono' }
+export const TEMPLATES = { impacto: 'Impacto', oferta: 'Oferta', vitrina: 'Vitrina', tono: 'Tono' }
 
+// `ink`: color del texto sobre el color pleno. Los mismos nombres de color
+// están en functions/marketing.js, para pedir la foto a juego.
 export const COLORS = {
-  azul:     { label: 'Azul',     deep: '#00112A', mid: '#00458C', glow: '#2B8BF2', accent: '#FF6419', hi: '#FFB020' },
-  naranja:  { label: 'Naranja',  deep: '#2E0D00', mid: '#EE5510', glow: '#FF9A4D', accent: '#003F7F', hi: '#FFD27A' },
-  turquesa: { label: 'Turquesa', deep: '#002827', mid: '#128B90', glow: '#5AD1CC', accent: '#FF6419', hi: '#FFE08A' },
+  azul:     { label: 'Azul',     deep: '#00112A', mid: '#00458C', glow: '#2B8BF2', accent: '#FF6419', hi: '#FFB020', ink: '#FFFFFF' },
+  naranja:  { label: 'Naranja',  deep: '#2E0D00', mid: '#EE5510', glow: '#FF9A4D', accent: '#003F7F', hi: '#FFD27A', ink: '#FFFFFF' },
+  turquesa: { label: 'Turquesa', deep: '#002827', mid: '#0F7F84', glow: '#4CC7C2', accent: '#FF6419', hi: '#FFE08A', ink: '#FFFFFF' },
+  amarillo: { label: 'Amarillo', deep: '#241700', mid: '#FFC21A', glow: '#FFE07A', accent: '#D9480F', hi: '#FFC21A', ink: '#00264D' },
+  rosado:   { label: 'Rosado',   deep: '#2B0016', mid: '#D92B74', glow: '#FF85B5', accent: '#00458C', hi: '#FFD27A', ink: '#FFFFFF' },
+  morado:   { label: 'Morado',   deep: '#14002E', mid: '#5B2BB5', glow: '#9A6BFF', accent: '#E8461E', hi: '#FFC94D', ink: '#FFFFFF' },
+  verde:    { label: 'Verde',    deep: '#00200F', mid: '#137A43', glow: '#4CC97F', accent: '#E8461E', hi: '#FFE08A', ink: '#FFFFFF' },
+  rojo:     { label: 'Rojo',     deep: '#26000A', mid: '#C4152F', glow: '#FF5A6E', accent: '#00458C', hi: '#FFC94D', ink: '#FFFFFF' },
 }
 
 export const DEFAULT_CTA = 'Escríbenos'
@@ -21,7 +28,7 @@ const pick = (options, id) => {
 }
 // Punto de partida de cada idea, para que el perfil alterne sin dejar la marca
 export const defaultColor    = (id) => pick(COLORS, id)
-export const defaultTemplate = (id) => pick(TEMPLATES, `${id}·`)
+export const defaultTemplate = (post) => (post.imageBadge ? 'oferta' : pick(TEMPLATES, `${post.id}·`))
 
 const HEAVY  = 'Montserrat, Inter, sans-serif'
 const NARROW = 'Anton, Impact, sans-serif'
@@ -31,11 +38,13 @@ export const FONTS = [
 ]
 
 const PAD = 72
-// Historias y reels van verticales; arriba y abajo Instagram tapa con botones
-export const isVertical = (format) => format === 'historia' || format === 'reel'
-const sizeFor = (format) => isVertical(format)
-  ? { w: 1080, h: 1920, top: 200, bottom: 270 }
-  : { w: 1080, h: 1350, top: 64, bottom: 56 }
+// En vertical, Instagram y WhatsApp tapan arriba y abajo con sus botones
+export const SIZES = {
+  '4:5':  { label: 'Publicación', w: 1080, h: 1350, top: 64, bottom: 56 },
+  '1:1':  { label: 'Cuadrada',    w: 1080, h: 1080, top: 52, bottom: 44 },
+  '9:16': { label: 'Historia',    w: 1080, h: 1920, top: 200, bottom: 270 },
+}
+export const defaultSize = (format) => (['historia', 'reel', 'whatsapp'].includes(format) ? '9:16' : '4:5')
 
 export const loadImage = (src) => new Promise((resolve, reject) => {
   const img = new Image()
@@ -107,14 +116,14 @@ const tilted = (ctx, x, y, draw, { rotate = -0.07, skew = -0.1 } = {}) => {
   ctx.save(); ctx.translate(x, y); ctx.rotate(rotate); ctx.transform(1, 0, skew, 1, 0, 0); draw(); ctx.restore()
 }
 
-// Logo en blanco, para que se lea sobre cualquier color
-function drawLogo(ctx, logo, x, y, w) {
+// Logo de un solo color, para que se lea sobre cualquier fondo
+function drawLogo(ctx, logo, x, y, w, color = '#FFFFFF') {
   const c = document.createElement('canvas')
   c.width = logo.width; c.height = logo.height
   const cx = c.getContext('2d')
   cx.drawImage(logo, 0, 0)
   cx.globalCompositeOperation = 'source-in'
-  cx.fillStyle = '#FFFFFF'
+  cx.fillStyle = color
   cx.fillRect(0, 0, c.width, c.height)
   ctx.drawImage(c, x, y, w, w * logo.height / logo.width)
 }
@@ -245,19 +254,19 @@ function vitrina(ctx, d) {
   } else {
     ctx.fillStyle = c.mid; ctx.fillRect(0, 0, w, h)
     glow(ctx, w / 2, h * 0.5, w * 0.9, c.glow, 0.75)
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 3
+    ctx.strokeStyle = alpha(c.ink, 0.55); ctx.lineWidth = 3
     ctx.beginPath(); ctx.roundRect(PAD, top + 140, w - PAD * 2, h - top - bottom - 340, 44); ctx.stroke()
   }
-  drawLogo(ctx, d.logo, w / 2 - 145, top, 290)
+  drawLogo(ctx, d.logo, w / 2 - 145, top, 290, c.ink)
 
-  const start = top + (photo ? 112 : 190)
-  const end   = photo ? h * 0.42 : h - bottom - 420
+  const start = top + (photo ? 112 : 165)
+  const end   = photo ? h * 0.42 : h - bottom - (d.badge ? 450 : 260)
   const { size, lines, height } = fitText(ctx, d.text.toLocaleUpperCase('es'), {
     font: (s) => `400 ${s}px ${NARROW}`, line: 1.12, maxWidth: w - PAD * 2 - (photo ? 0 : 90),
     maxHeight: end - start - (d.sub ? 70 : 0), max: photo ? 220 : 250,
   })
   ctx.font = `400 ${size}px ${NARROW}`
-  ctx.textAlign = 'center'; ctx.fillStyle = '#FFFFFF'
+  ctx.textAlign = 'center'; ctx.fillStyle = c.ink
   shadow(ctx, 0.22, 24, 8)
   const y0 = photo ? start : start + (end - start - height) / 2
   lines.forEach((l, i) => ctx.fillText(l, w / 2, y0 + size * 0.58 + i * size * 1.12))
@@ -271,7 +280,7 @@ function vitrina(ctx, d) {
     const r = 122
     ctx.save()
     ctx.translate(photo ? w - PAD - r + 24 : w / 2, photo ? h * 0.52 : h - bottom - 300)
-    ctx.fillStyle = c.deep; ctx.globalAlpha = photo ? 0.55 : 1
+    ctx.fillStyle = c.deep; ctx.globalAlpha = photo ? 0.72 : 1
     ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill()
     ctx.globalAlpha = 1; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 5; ctx.stroke()
     badgeLines(ctx, d.badge, {
@@ -280,7 +289,7 @@ function vitrina(ctx, d) {
     })
     ctx.restore()
   }
-  if (d.cta) button(ctx, w / 2, h - bottom - 84, d.cta, { stroke: '#FFFFFF', color: '#FFFFFF', circle: '#FFFFFF', arrow: c.mid })
+  if (d.cta) button(ctx, w / 2, h - bottom - 84, d.cta, { stroke: c.ink, color: c.ink, circle: c.ink, arrow: c.mid })
   footer(ctx, d)
 }
 
@@ -290,28 +299,29 @@ function tono(ctx, d) {
   if (photo) {
     cover(ctx, photo, w, h)
     fade(ctx, c.mid, w, 0, h * 0.45, 0.6, 0)
-    fade(ctx, c.mid, w, h * 0.74, h, 0, 0.75)
+    fade(ctx, c.mid, w, h * 0.66, h * 0.86, 0, 0.8)
+    ctx.fillStyle = alpha(c.mid, 0.8); ctx.fillRect(0, h * 0.86, w, h * 0.14)
   } else {
     ctx.fillStyle = c.mid; ctx.fillRect(0, 0, w, h)
     glow(ctx, w * 0.85, h * 0.25, w * 0.8, c.glow, 0.8)
-    glow(ctx, w * 0.1, h * 0.8, w * 0.7, c.deep, 0.35)
+    if (c.ink === '#FFFFFF') glow(ctx, w * 0.1, h * 0.8, w * 0.7, c.deep, 0.35)
   }
   ctx.fillStyle = 'rgba(255,255,255,0.13)'
   ctx.fillRect(0, h * 0.5, w * 0.34, 130)
   ctx.fillRect(w * 0.62, h * 0.66, w * 0.38, 150)
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 4
+  ctx.strokeStyle = alpha(c.ink, 0.85); ctx.lineWidth = 4
   // Con foto encierra el producto; sin foto, la etiqueta. Sin nada, sobra.
   const ring = { x: w * 0.68, y: h * 0.59, r: w * (photo ? 0.25 : 0.22) }
   if (photo || d.badge) { ctx.beginPath(); ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2); ctx.stroke() }
 
-  drawLogo(ctx, d.logo, w / 2 - 145, top, 290)
+  drawLogo(ctx, d.logo, w / 2 - 145, top, 290, c.ink)
   const start = top + 122
   const end   = photo ? h * 0.42 : d.badge ? ring.y - ring.r - 20 : h * 0.72
   const font  = (s) => `italic 800 ${s}px ${HEAVY}`
   const { size, lines, height } = fitText(ctx, d.text.toLocaleUpperCase('es'), {
     font, line: 1, maxWidth: w - PAD * 2 - 60, maxHeight: end - start, max: photo ? 150 : 190,
   })
-  ctx.font = font(size); ctx.textAlign = 'left'; ctx.fillStyle = '#FFFFFF'
+  ctx.font = font(size); ctx.textAlign = 'left'; ctx.fillStyle = c.ink
   shadow(ctx, 0.2, 26, 8)
   lines.forEach((l, i) => ctx.fillText(l, PAD + 30, start + size * 0.5 + i * size))
   noShadow(ctx)
@@ -327,13 +337,13 @@ function tono(ctx, d) {
   if (d.badge && !photo) {
     ctx.save(); ctx.translate(ring.x, ring.y)
     badgeLines(ctx, d.badge, {
-      width: ring.r * 1.6, big: 124, small: 48, bigColor: '#FFFFFF', smallColor: '#FFFFFF',
+      width: ring.r * 1.6, big: 124, small: 48, bigColor: c.ink, smallColor: c.ink,
       bigFont: font, smallFont: (s) => `italic 600 ${s}px ${HEAVY}`,
     })
     ctx.restore()
   } else if (d.badge) {
     ctx.save(); ctx.translate(PAD + 145, Math.min(start + height + 105, h * 0.5))
-    ctx.fillStyle = '#FFFFFF'; shadow(ctx, 0.18, 26, 10)
+    ctx.fillStyle = c.ink; shadow(ctx, 0.18, 26, 10)
     ctx.fillRect(-115, -75, 230, 150); noShadow(ctx)
     badgeLines(ctx, d.badge, {
       width: 200, big: 62, small: 30, bigColor: c.mid, smallColor: c.mid,
@@ -341,24 +351,149 @@ function tono(ctx, d) {
     })
     ctx.restore()
   }
-  if (d.cta) button(ctx, w / 2, h - bottom - 84, d.cta, { fill: '#FFFFFF', color: c.mid, circle: c.mid, arrow: '#FFFFFF' })
+  if (d.cta) button(ctx, w / 2, h - bottom - 84, d.cta, { fill: c.ink, color: c.mid, circle: c.mid, arrow: c.ink })
+  footer(ctx, d)
+}
+
+// La oferta es la protagonista: el número va gigante y el producto, debajo
+function oferta(ctx, d) {
+  const { w, h, top, bottom, c, photo } = d
+  if (photo) {
+    cover(ctx, photo, w, h)
+    fade(ctx, c.mid, w, 0, h * 0.62, 0.95, 0)
+    fade(ctx, c.mid, w, h * 0.76, h, 0, 0.92)
+  } else {
+    ctx.fillStyle = c.mid; ctx.fillRect(0, 0, w, h)
+    // Rayos que salen desde el número
+    const cy = h * 0.46
+    for (let i = 0; i < 24; i += 2) {
+      const a = (i * Math.PI) / 12, b = ((i + 1) * Math.PI) / 12
+      polygon(ctx, [[w / 2, cy], [w / 2 + Math.cos(a) * h, cy + Math.sin(a) * h], [w / 2 + Math.cos(b) * h, cy + Math.sin(b) * h]], alpha(c.glow, 0.3))
+    }
+    glow(ctx, w / 2, cy, w * 0.7, c.glow, 0.7)
+  }
+  drawLogo(ctx, d.logo, w / 2 - 145, top, 290, c.ink)
+
+  const start = top + 118
+  const low   = h - bottom - 150
+  const title = fitText(ctx, d.text.toLocaleUpperCase('es'), {
+    font: (s) => `400 ${s}px ${NARROW}`, line: 1.14, maxWidth: w - PAD * 2,
+    maxHeight: d.badge ? h * 0.13 : h * 0.3, max: d.badge ? 104 : 230, min: 40,
+  })
+  ctx.font = `400 ${title.size}px ${NARROW}`
+  ctx.textAlign = 'center'; ctx.fillStyle = c.ink
+  title.lines.forEach((l, i) => ctx.fillText(l, w / 2, start + title.size * 0.58 + i * title.size * 1.14))
+
+  if (d.badge) {
+    const from  = start + title.height + 14
+    const room  = (photo ? h * 0.52 : low - 90) - from
+    const { above, below } = d.badge
+    const tags = Boolean(above) + Boolean(below)
+    let big = Math.min(room / (1.05 + tags * 0.3), 460)
+    do { ctx.font = `400 ${big}px ${NARROW}`; big -= 4 } while (ctx.measureText(d.badge.big).width > w - PAD * 2 && big > 60)
+    // Lo que acompaña al número ("hasta", "dcto") va en cintas, en su orden
+    const y = from + room / 2 + (above ? big * 0.14 : 0) - (below ? big * 0.14 : 0)
+    tilted(ctx, w / 2, y, () => {
+      const ribbon = (text, cy) => {
+        const size = Math.max(big * 0.18, 38)
+        const tw = fitLine(ctx, text.toLocaleUpperCase('es'), (s) => `italic 900 ${s}px ${HEAVY}`, size, w * 0.6)
+        ctx.fillStyle = c.accent; ctx.fillRect(-tw / 2 - 30, cy - size * 0.72, tw + 60, size * 1.44)
+        ctx.fillStyle = '#FFFFFF'; ctx.fillText(text.toLocaleUpperCase('es'), 0, cy + 2)
+      }
+      ctx.textAlign = 'center'; ctx.fillStyle = c.ink
+      shadow(ctx, 0.28, 36, 14); ctx.fillText(d.badge.big, 0, big * 0.04); noShadow(ctx)
+      if (above) ribbon(above, -big * 0.64)
+      if (below) ribbon(below, big * 0.66)
+    }, { rotate: -0.05, skew: 0 })
+  }
+  if (d.sub) {
+    ctx.textAlign = 'center'; ctx.fillStyle = c.ink
+    fitLine(ctx, d.sub, (s) => `800 ${s}px ${HEAVY}`, 44, w - PAD * 2)
+    ctx.fillText(d.sub, w / 2, low - 24)
+  }
+  if (d.cta) button(ctx, w / 2, h - bottom - 84, d.cta, { fill: c.ink, color: c.mid, circle: c.accent, arrow: '#FFFFFF' })
   footer(ctx, d)
 }
 
 function footer(ctx, d) {
-  const text = d.handle && d.template !== 'impacto' ? `${d.handle}  ·  San Fernando` : 'Punto & Papel  ·  San Fernando'
-  ctx.textAlign = 'center'; ctx.fillStyle = '#FFFFFF'
+  // En Impacto la cuenta ya va arriba y el pie es oscuro
+  const dark = d.template === 'impacto'
+  const text = [(!dark && d.handle) || 'Punto & Papel', d.whatsapp, 'San Fernando'].filter(Boolean).join('  ·  ')
+  ctx.textAlign = 'center'; ctx.fillStyle = dark ? '#FFFFFF' : d.c.ink
   fitLine(ctx, text, (s) => `600 ${s}px ${HEAVY}`, 28, d.w - PAD * 2)
   ctx.fillText(text, d.w / 2, d.h - d.bottom - 10)
 }
 
-const DRAW = { impacto, vitrina, tono }
+const DRAW = { impacto, oferta, vitrina, tono }
 
-export function drawPost(canvas, { template, color, format, products, badge, ...rest }) {
-  const size = sizeFor(format)
-  canvas.width = size.w; canvas.height = size.h
+function prepare(canvas, { template, color, size, ...rest }) {
+  const dims = SIZES[size] || SIZES['4:5']
+  canvas.width = dims.w; canvas.height = dims.h
   const ctx = canvas.getContext('2d')
   ctx.textBaseline = 'middle'
-  const name = DRAW[template] ? template : 'impacto'
-  DRAW[name](ctx, { ...rest, ...size, template: name, c: COLORS[color] || COLORS.azul, badge: badgeText(badge, products) })
+  return [ctx, { ...rest, ...dims, template: DRAW[template] ? template : 'impacto', c: COLORS[color] || COLORS.azul }]
+}
+
+export function drawPost(canvas, { products, badge, ...rest }) {
+  const [ctx, d] = prepare(canvas, rest)
+  DRAW[d.template](ctx, { ...d, badge: badgeText(badge, products) })
+}
+
+// Una lámina interior de carrusel o historia, con la misma letra y color de la
+// portada. `index` parte en 0 y no cuenta la portada.
+export function drawSlide(canvas, { slide, index, total, ...rest }) {
+  const [ctx, d] = prepare(canvas, rest)
+  const { w, h, top, bottom, photo } = d
+  const dark = d.template === 'impacto'
+  const c    = d.c
+  const bg   = dark ? c.deep : c.mid
+  const ink  = dark ? '#FFFFFF' : c.ink
+  const last = index === total - 1
+
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h)
+  if (photo) { ctx.globalAlpha = 0.16; cover(ctx, photo, w, h); ctx.globalAlpha = 1 }
+  glow(ctx, w * 0.9, h * 0.15, w * 0.8, dark ? c.mid : c.glow, 0.7)
+
+  drawLogo(ctx, d.logo, PAD, top, 260, ink)
+  ctx.textAlign = 'right'; ctx.fillStyle = ink
+  ctx.font = `800 32px ${HEAVY}`
+  ctx.fillText(`${index + 2}/${total + 1}`, w - PAD, top + 40)
+
+  const narrow = d.template === 'vitrina' || d.template === 'oferta'
+  const title  = narrow || d.template === 'tono' ? slide.title.toLocaleUpperCase('es') : slide.title
+  const font   = narrow ? (s) => `400 ${s}px ${NARROW}` : (s) => `italic 900 ${s}px ${HEAVY}`
+  const line   = narrow ? 1.14 : 0.98
+  const maxWidth = w - PAD * 2
+  const from = top + 130, to = h - bottom - 170
+  const head = fitText(ctx, title, { font, line, maxWidth, maxHeight: (to - from) * (slide.text ? 0.52 : 0.9), max: 170 })
+  const body = slide.text
+    ? fitText(ctx, slide.text, { font: (s) => `600 ${s}px ${HEAVY}`, line: 1.36, maxWidth, maxHeight: (to - from) * 0.42, max: 54, min: 30 })
+    : { height: 0, lines: [] }
+  const gap = body.height ? 76 : 0
+  let y = from + (to - from - head.height - gap - body.height) / 2
+
+  ctx.textAlign = 'left'
+  ctx.font = font(head.size); ctx.fillStyle = dark ? c.hi : ink
+  head.lines.forEach((l, i) => ctx.fillText(l, PAD, y + head.size * line * (i + 0.5)))
+  y += head.height
+  if (body.height) {
+    ctx.fillStyle = c.accent; ctx.fillRect(PAD, y + 30, 130, 12)
+    y += gap
+    ctx.font = `600 ${body.size}px ${HEAVY}`; ctx.fillStyle = ink
+    body.lines.forEach((l, i) => ctx.fillText(l, PAD, y + body.size * 1.36 * (i + 0.5)))
+  }
+
+  if (last && d.cta) button(ctx, w / 2, h - bottom - 84, d.cta, { fill: ink, color: bg, circle: c.accent, arrow: '#FFFFFF' })
+  else {
+    // Avance y flecha para seguir
+    const step = 34, x0 = w / 2 - (total * step) / 2
+    for (let i = 0; i <= total; i++) {
+      ctx.fillStyle = i === index + 1 ? ink : alpha(ink, 0.35)
+      ctx.beginPath(); ctx.arc(x0 + i * step, h - bottom - 84, 9, 0, Math.PI * 2); ctx.fill()
+    }
+    ctx.strokeStyle = ink; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.lineJoin = 'round'
+    const ax = w - PAD, ay = h - bottom - 84
+    ctx.beginPath(); ctx.moveTo(ax - 70, ay); ctx.lineTo(ax, ay); ctx.moveTo(ax - 24, ay - 22); ctx.lineTo(ax, ay); ctx.lineTo(ax - 24, ay + 22); ctx.stroke()
+  }
+  footer(ctx, d)
 }
