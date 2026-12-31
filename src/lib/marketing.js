@@ -5,11 +5,13 @@ export const POST_FORMATS = {
   publicacion: 'Publicación', carrusel: 'Carrusel', historia: 'Historia', reel: 'Reel',
 }
 
+// Productos que se muestran con su precio de este momento
+export const pricedProducts = (post, productsById) =>
+  post.hidePrices ? [] : (post.productIds || []).map((id) => productsById.get(id)).filter((p) => p?.price > 0)
+
 // Texto final para pegar en la red social, con los precios de este momento
 export function postText(post, productsById) {
-  const prices = post.hidePrices ? [] : (post.productIds || [])
-    .map((id) => productsById.get(id))
-    .filter((p) => p?.price > 0)
+  const prices = pricedProducts(post, productsById)
     .map((p) => `• ${p.name}: ${fmt(p.price)}`)
   const tags = (post.hashtags || []).map((h) => `#${h}`).join(' ')
   return [post.caption, prices.join('\n'), tags].filter(Boolean).join('\n\n')

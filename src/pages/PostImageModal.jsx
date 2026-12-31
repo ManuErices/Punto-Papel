@@ -1,0 +1,106 @@
+import { useState, useEffect, useRef } from 'react'
+import { Modal, Button, Chips, Field, Notice, inputCls } from '../components/ui'
+import { updatePost } from '../firebase/marketing'
+import { IMAGE_STYLES, drawPost, loadImage } from '../lib/postImage'
+import { normalize } from '../lib/text'
+
+const STYLE_OPTIONS = Object.entries(IMAGE_STYLES).map(([key, s]) => ({ key, label: s.label }))
+
+export default function PostImageModal({ post, products, onClose }) {
+  const canvasRef = useRef(null)
+  const [text, setText]   = useState(post.imageText || post.title)
+  const [style, setStyle] = useState(post.imageStyle || 'azul')
+  const [photo, setPhoto] = useState(null)
+  const [logo, setLogo]   = useState(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    // Sin esperar la tipografía, la primera imagen saldría con otra letra
+    Promise.all([loadImage('/logo.png'), document.fonts.load('800 40px Inter').catch(() => {}), document.fonts.load('600 40px Inter').catch(() => {})])
+      .then(([img]) => setLogo(img))
+      .catch(() => setError('No se pudo cargar el logo. Revisa la conexión y vuelve a abrir esta ventana.'))
+  }, [])
+
+  useEffect(() => {
+    if (logo) drawPost(canvasRef.current, { text: text.trim(), format: post.format, products, style, photo, logo })
+  }, [logo, text, style, photo, products, post.format])
+
+  const choosePhoto = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = '' // permite volver a elegir la misma foto
+    if (!file) return
+    setError('')
+    const url = URL.createObjectURL(file)
+    try { setPhoto(await loadImage(url)) }
+    catch { setError('No se pudo abrir esa foto. Prueba con una en formato JPG o PNG.') }
+    finally { URL.revokeObjectURL(url) }
+  }
+
+  const getFile = () => new Promise((resolve, reject) => {
+    const name = `${normalize(post.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'publicacion'}.png`
+    canvasRef.current.toBlob((b) => (b ? resolve(new File([b], name, { type: 'image/png' })) : reject(new Error('Imagen vacía'))), 'image/png')
+  })
+
+  // Se recuerdan el texto y el color; si falla, la imagen igual se entrega
+  const remember = () => updatePost(post.id, { imageText: text.trim(), imageStyle: style }).catch(console.error)
+
+  const download = async () => {
+    setError('')
+    try {
+      const file = await getFile()
+      const url  = URL.createObjectURL(file)
+      const a    = document.createElement('a')
+      a.href = url; a.download = file.name; a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 10000)
+      remember()
+    } catch (err) { console.error(err); setError('No se pudo crear la imagen. Intenta de nuevo.') }
+  }
+
+  const share = async () => {
+    setError('')
+    try {
+      await navigator.share({ files: [await getFile()] })
+      remember()
+    } catch (err) {
+      if (err.name === 'AbortError') return // cerró el menú de compartir
+      console.error(err); setError('No se pudo compartir. Descarga la imagen y súbela desde la galería.')
+    }
+  }
+
+  const canShare = Boolean(navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] }))
+  const ready    = logo && text.trim()
+
+  return (
+    <Modal title="Imagen de la publicación" onClose={onClose} locked size="max-w-3xl">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <canvas ref={canvasRef} role="img" aria-label={`Vista previa: ${text}`}
+          className="max-h-[45vh] sm:max-h-[65vh] max-w-full mx-auto rounded-xl border border-black/[0.08] dark:border-white/[0.1]" />
+        <div className="flex flex-col gap-3">
+          <Field label="Texto de la imagen">
+            <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={90} rows={2}
+              className={inputCls.replace('h-9', 'py-2 resize-none')} />
+          </Field>
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-white/40">Color</span>
+            <Chips options={STYLE_OPTIONS} value={style} onChange={setStyle} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center rounded-xl px-4 py-2 text-[12px] font-medium cursor-pointer
+              bg-black/5 dark:bg-white/[0.06] text-gray-700 dark:text-white/70 border border-black/[0.08] dark:border-white/[0.1]
+              focus-within:ring-2 focus-within:ring-indigo-500/30">
+              {photo ? 'Cambiar foto' : 'Agregar foto'}
+              <input type="file" accept="image/*" onChange={choosePhoto} className="sr-only" />
+            </label>
+            {photo && <Button variant="secondary" onClick={() => setPhoto(null)}>Quitar foto</Button>}
+          </div>
+          {post.visual && <p className="text-[11px] text-gray-500 dark:text-white/40">Foto sugerida: {post.visual}</p>}
+          {error && <Notice variant="error">{error}</Notice>}
+          <div className="flex flex-wrap gap-2 mt-auto">
+            <Button onClick={download} disabled={!ready}>Descargar imagen</Button>
+            {canShare && <Button variant="secondary" onClick={share} disabled={!ready}>Compartir</Button>}
+          </div>
+        </div>
+      </div>
+    </Modal>
+  )
+}
