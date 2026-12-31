@@ -22,7 +22,7 @@ Reglas:
 - No ofrezcas descuentos, promociones, regalos, sorteos, despacho, horarios, dirección ni teléfono, salvo que el encargo del administrador lo diga.
 - Ten en cuenta la fecha y lo que se acerca en Chile (vuelta a clases, feriados, celebraciones), solo si calza con los productos.
 - No repitas las ideas de las publicaciones recientes.
-- "title": nombre corto de la idea, para uso interno. "caption": el texto listo para publicar, sin hashtags. "hashtags": entre 3 y 8, sin el signo #. "visual": qué foto o video tomar con el celular en el local. "reason": una frase que explique por qué conviene, según los datos recibidos.
+- "title": nombre corto de la idea, para uso interno. "caption": el texto listo para publicar, sin hashtags. "hashtags": entre 3 y 8, sin el signo #. "imageText": la frase grande de la imagen, de 3 a 8 palabras, sin emojis ni hashtags. "visual": qué foto o video tomar con el celular en el local. "reason": una frase que explique por qué conviene, según los datos recibidos.
 - "format": publicacion, carrusel, historia o reel.`
 
 const text = { type: 'string' }
@@ -36,9 +36,9 @@ const POSTS_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['title', 'caption', 'hashtags', 'format', 'visual', 'reason', 'productIds'],
+        required: ['title', 'caption', 'imageText', 'hashtags', 'format', 'visual', 'reason', 'productIds'],
         properties: {
-          title: text, caption: text, visual: text, reason: text,
+          title: text, caption: text, imageText: text, visual: text, reason: text,
           hashtags:   { type: 'array', items: text },
           format:     { type: 'string', enum: FORMATS },
           productIds: { type: 'array', items: text },
@@ -99,6 +99,7 @@ function acceptPosts(posts, { candidates, focus = '', count }) {
     const post = {
       title:      str(p?.title, 120),
       caption:    str(p?.caption, 2000),
+      imageText:  str(p?.imageText, 90),
       visual:     str(p?.visual, 600),
       reason:     str(p?.reason, 400),
       format:     FORMATS.includes(p?.format) ? p.format : 'publicacion',
@@ -108,7 +109,7 @@ function acceptPosts(posts, { candidates, focus = '', count }) {
     }
     if (!post.title || !post.caption) return []
     if (post.productIds.some((id) => !known.has(id))) return []
-    if (amounts(`${post.title}\n${post.caption}\n${post.visual}`).some((a) => !allowed.has(a))) return []
+    if (amounts(`${post.title}\n${post.caption}\n${post.imageText}\n${post.visual}`).some((a) => !allowed.has(a))) return []
     return [post]
   }).slice(0, count)
 }

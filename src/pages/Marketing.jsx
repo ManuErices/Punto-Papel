@@ -2,8 +2,9 @@ import { useState, useEffect, useMemo } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { subscribeProducts } from '../firebase/products'
 import { subscribePosts, suggestPosts, updatePost, markPublished } from '../firebase/marketing'
+import PostImageModal from './PostImageModal'
 import { Card, Button, Badge, Notice, Spinner, Chips, Field, Modal, inputCls } from '../components/ui'
-import { POST_FORMATS, postText, postWarnings } from '../lib/marketing'
+import { POST_FORMATS, postText, postWarnings, pricedProducts } from '../lib/marketing'
 import { fmtDate, plural } from '../lib/format'
 
 const TABS = [
@@ -25,6 +26,7 @@ export default function Marketing() {
   const [working, setWorking]   = useState(false)
   const [notice, setNotice]     = useState(null) // { variant, text }
   const [editing, setEditing]   = useState(null)
+  const [imaging, setImaging]   = useState(null)
   const [loadError, setLoadError] = useState(false)
 
   useEffect(() => {
@@ -34,6 +36,8 @@ export default function Marketing() {
   }, [])
 
   const productsById = useMemo(() => new Map((products || []).map((p) => [p.id, p])), [products])
+
+  const imagingProducts = useMemo(() => (imaging ? pricedProducts(imaging, productsById) : []), [imaging, productsById])
 
   const generate = async () => {
     setWorking(true); setNotice(null)
@@ -59,7 +63,7 @@ export default function Marketing() {
   const copy = async (text) => {
     try {
       await navigator.clipboard.writeText(text)
-      setNotice({ variant: 'ok', text: 'Texto copiado. Pégalo en Instagram o Facebook junto a tu foto.' })
+      setNotice({ variant: 'ok', text: 'Texto copiado. Pégalo en Instagram o Facebook junto a la imagen.' })
     } catch {
       setNotice({ variant: 'error', text: 'El navegador no dejó copiar. Selecciona el texto y cópialo a mano.' })
     }
@@ -107,7 +111,7 @@ export default function Marketing() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           {list.map((p) => (
             <PostCard key={p.id} post={p} productsById={productsById}
-              onEdit={() => setEditing(p)} onCopy={copy}
+              onEdit={() => setEditing(p)} onImage={() => setImaging(p)} onCopy={copy}
               onStatus={(status) => run(() => updatePost(p.id, { status }))}
               onPublished={(text) => run(() => markPublished(p.id, text, user.uid))} />
           ))}
@@ -115,11 +119,12 @@ export default function Marketing() {
       )}
 
       {editing && <EditModal post={editing} onClose={() => setEditing(null)} />}
+      {imaging && <PostImageModal post={imaging} products={imagingProducts} onClose={() => setImaging(null)} />}
     </div>
   )
 }
 
-function PostCard({ post, productsById, onEdit, onCopy, onStatus, onPublished }) {
+function PostCard({ post, productsById, onEdit, onImage, onCopy, onStatus, onPublished }) {
   const published = post.status === 'publicado'
   const text      = published ? post.publishedText : postText(post, productsById)
   const warnings  = published ? [] : postWarnings(post, productsById)
@@ -138,11 +143,13 @@ function PostCard({ post, productsById, onEdit, onCopy, onStatus, onPublished })
       <div className="flex flex-wrap gap-2 mt-auto">
         {post.status === 'propuesto' && <>
           <Button onClick={() => onStatus('aprobado')}>Aprobar</Button>
+          <Button variant="secondary" onClick={onImage}>Ver imagen</Button>
           <Button variant="secondary" onClick={onEdit}>Editar</Button>
           <Button variant="secondary" onClick={() => onStatus('descartado')}>Descartar</Button>
         </>}
         {post.status === 'aprobado' && <>
           <Button onClick={() => onCopy(text)}>Copiar texto</Button>
+          <Button variant="secondary" onClick={onImage}>Crear imagen</Button>
           <Button variant="secondary" onClick={() => onPublished(text)}>Ya la publiqué</Button>
           <Button variant="secondary" onClick={onEdit}>Editar</Button>
           <Button variant="secondary" onClick={() => onStatus('propuesto')}>Devolver</Button>

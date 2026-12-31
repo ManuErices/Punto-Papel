@@ -125,9 +125,11 @@ export const HELP_CONTENT = {
       { heading: 'Paso a paso', items: [
         '1. Presiona "Generar ideas". Si quieres, escribe antes un encargo, como "vuelta a clases"',
         '2. Revisa cada idea: puedes editarla, aprobarla o descartarla',
-        '3. En "Aprobadas", presiona "Copiar texto" y pégalo en Instagram o Facebook junto a tu foto',
-        '4. Vuelve y presiona "Ya la publiqué"',
+        '3. En "Aprobadas", presiona "Crear imagen" y descárgala o compártela',
+        '4. Presiona "Copiar texto" y pégalo en Instagram o Facebook junto a la imagen',
+        '5. Vuelve y presiona "Ya la publiqué"',
       ] },
+      { heading: 'La imagen', text: 'Se arma con el logo, la frase y los precios del inventario (hasta 4 productos, o 3 si agregas foto). Puedes cambiar el texto y el color, o agregar una foto tuya: la foto no se guarda en el sistema.' },
       { heading: '¿Se publica solo?', text: 'No. La app propone y tú publicas.' },
       { heading: 'Precios y stock', text: 'Los precios se toman del inventario al copiar, no los escribe la IA. Si un producto se está agotando, aparece un aviso.' },
       { heading: 'Descuentos', text: 'La IA solo los menciona si los escribes en el encargo.' },
