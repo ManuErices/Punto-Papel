@@ -119,6 +119,20 @@ export const HELP_CONTENT = {
       { heading: 'Exportar a Excel', text: 'Descarga el detalle de ventas en un archivo que se abre con Excel. Útil para enviarlo a contabilidad.' },
     ],
   },
+  '/marketing': {
+    title: 'Marketing — Ideas para redes sociales',
+    sections: [
+      { heading: 'Paso a paso', items: [
+        '1. Presiona "Generar ideas". Si quieres, escribe antes un encargo, como "vuelta a clases"',
+        '2. Revisa cada idea: puedes editarla, aprobarla o descartarla',
+        '3. En "Aprobadas", presiona "Copiar texto" y pégalo en Instagram o Facebook junto a tu foto',
+        '4. Vuelve y presiona "Ya la publiqué"',
+      ] },
+      { heading: '¿Se publica solo?', text: 'No. La app propone y tú publicas.' },
+      { heading: 'Precios y stock', text: 'Los precios se toman del inventario al copiar, no los escribe la IA. Si un producto se está agotando, aparece un aviso.' },
+      { heading: 'Descuentos', text: 'La IA solo los menciona si los escribes en el encargo.' },
+    ],
+  },
   '/importar-sii': {
     title: 'Importar SII — Facturas de proveedores',
     sections: [
