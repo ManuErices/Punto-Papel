@@ -502,6 +502,8 @@ exports.suggestPosts = onCall(
 
   const count = Math.min(Math.max(Math.round(Number(request.data?.count)) || 3, 1), 5)
   const focus = String(request.data?.focus || '').trim().slice(0, 300)
+  const offer = String(request.data?.offer || '').trim().slice(0, 500)
+  const { goal, format } = request.data || {}
 
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
@@ -511,25 +513,27 @@ exports.suggestPosts = onCall(
   try {
     const since = Timestamp.fromMillis(Date.now() - marketing.DAYS * 86400000)
     const posts = db.collection('marketing_posts')
-    const [products, sales, recent] = await Promise.all([
+    const [products, sales, recent, config] = await Promise.all([
       db.collection('products').get(),
       db.collection('sales').where('createdAt', '>=', since).select('items', 'status').get(),
       posts.orderBy('createdAt', 'desc').limit(20).get(),
+      db.doc('config/marketing').get(),
     ])
     const candidates = marketing.pickCandidates(
       products.docs.map((d) => ({ ...d.data(), id: d.id })),
       sales.docs.map((d) => d.data()),
     )
+    const business = marketing.businessText(config.data())
 
     const response = await axios.post(
       'https://api.anthropic.com/v1/messages',
       {
         model:         AI_MODEL,
-        max_tokens:    16000,
+        max_tokens:    24000,
         system:        marketing.MARKETING_PROMPT,
         output_config: { format: { type: 'json_schema', schema: marketing.POSTS_SCHEMA } },
         messages: [{ role: 'user', content: marketing.buildMessage({
-          candidates, focus, count,
+          candidates, focus, offer, business, goal, format, count,
           recent: recent.docs.map((d) => d.data().title),
           today:  new Date().toLocaleDateString('es-CL', { timeZone: 'America/Santiago', dateStyle: 'full' }),
         }) }],
@@ -557,9 +561,11 @@ exports.suggestPosts = onCall(
       throw new HttpsError('internal', 'La IA no devolvió un formato válido. Intenta de nuevo.')
     }
 
-    const accepted = marketing.acceptPosts(parsed.posts, { candidates, focus, count })
+    const accepted = marketing.acceptPosts(parsed.posts, {
+      candidates, count, source: [focus, offer, business].join('\n'),
+    })
     if (accepted.length === 0) {
-      throw new HttpsError('internal', 'Ninguna idea pasó la revisión de productos y precios. Intenta de nuevo.')
+      throw new HttpsError('internal', 'Ninguna idea pasó la revisión de productos, precios y promesas. Intenta de nuevo.')
     }
 
     const batch = db.batch()
@@ -567,6 +573,7 @@ exports.suggestPosts = onCall(
       ...p,
       status:    'propuesto',
       focus:     focus || null,
+      offer:     offer || null,
       createdBy: request.auth.uid,
       createdAt: FieldValue.serverTimestamp(),
     }))
@@ -603,7 +610,7 @@ exports.generatePostPhoto = onCall(
         contents: [{ role: 'user', parts: [{ text: marketing.photoPrompt(description, request.data) }] }],
         generationConfig: {
           responseModalities: ['TEXT', 'IMAGE'],
-          imageConfig: { aspectRatio: request.data?.vertical ? '9:16' : '4:5' },
+          imageConfig: { aspectRatio: ['1:1', '9:16'].includes(request.data?.aspect) ? request.data.aspect : '4:5' },
         },
       },
       { headers: { Authorization: `Bearer ${token}` }, timeout: 150000 }

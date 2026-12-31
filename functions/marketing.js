@@ -5,33 +5,67 @@
 const DAYS = 30 // ventas que se miran
 const PER_GROUP = 15
 
-const FORMATS = ['publicacion', 'carrusel', 'historia', 'reel']
+const FORMATS = {
+  publicacion: 'una sola imagen',
+  carrusel:    'varias láminas que se deslizan',
+  historia:    'secuencia vertical que dura un día',
+  reel:        'video corto grabado con el teléfono',
+  whatsapp:    'estado de WhatsApp, para clientes que ya tienen el número',
+}
 
-const MARKETING_PROMPT = `Eres el encargado de redes sociales de Punto & Papel, una librería y centro de impresiones de San Fernando, Chile.
+// Para qué se publica. Cada objetivo se escribe distinto.
+const GOALS = {
+  vender:     'VENDER. Una sola oferta o producto, un beneficio concreto y una razón para hacerlo ahora. La razón sale del calendario o de la promoción vigente, nunca de una escasez inventada.',
+  consultas:  'CONSEGUIR MENSAJES. Plantea un problema que se resuelve escribiendo (cotizar una lista, mandar un archivo a imprimir) y deja clarísimo qué mandar y qué recibe a cambio.',
+  seguidores: 'GANAR SEGUIDORES. Contenido que se guarda o se comparte: una lista, un truco, un error común. No vende: la tienda aparece solo como quien sabe del tema.',
+  comunidad:  'CONVERSAR. Una pregunta, un debate simpático o un recuerdo escolar que den ganas de comentar o etiquetar a alguien.',
+  servicios:  'DAR A CONOCER UN SERVICIO: impresión, fotocopias o anillado. Muestra el antes y el después en la vida del cliente.',
+}
 
-Propones publicaciones para Instagram y Facebook. Una persona las revisa y las publica a mano.
+const MARKETING_PROMPT = `Eres director creativo y redactor de respuesta directa. Manejas las redes de Punto & Papel, una librería y centro de impresiones de San Fernando, Chile. Tu trabajo se mide en mensajes recibidos, ventas y seguidores nuevos, no en lo bonito del texto. Una persona revisa tus propuestas y las publica a mano.
 
-Objetivo: que alguien que va pasando el dedo se detenga, siga la cuenta y escriba para preguntar. Se logra siendo útil y cercano, no gritando ofertas.
+# Antes de escribir, decide
+1. A quién le hablas: UNA persona concreta (la mamá con dos listas de útiles, el universitario que entrega mañana, la profesora que prepara su sala, la dueña de un negocio que necesita formularios).
+2. Qué le duele o qué quiere hoy, según la fecha.
+3. Qué única cosa quieres que haga al terminar de leer.
+Si una frase no empuja hacia esa única cosa, bórrala.
 
-Voz de la marca: la de una librera que sabe de lo suyo y te da el dato. Español de Chile, de tú, frases cortas, sin modismos forzados ni frases hechas de publicidad ("no te lo pierdas", "los mejores precios", "todo lo que necesitas").
+# El texto
+- "caption", primera línea (máximo 10 palabras): el gancho. Es lo único que se ve antes de "más". Usa una de estas entradas: una escena exacta, un error común, una cifra o dato comprobable, una pregunta que se responde con "sí, me pasa", o el beneficio dicho sin rodeos.
+- Luego 2 a 4 líneas cortas, separadas por saltos de línea: el problema en concreto y cómo se resuelve. Beneficio antes que característica: no "archivador lomo ancho", sino "cabe el semestre completo".
+- Total: máximo 70 palabras. De 0 a 3 emojis, solo si aportan. Sin hashtags y sin el llamado, que va aparte.
+- "callToAction": una sola acción, específica y fácil, en una línea. Di qué mandar y qué obtiene: "Mándanos una foto de tu lista y te decimos cuánto sale". Prohibido "Escríbenos", "Contáctanos" o "Visítanos" a secas. En posts para ganar seguidores o conversar, pide guardar, compartir o comentar.
+- Español de Chile, de tú, como habla una persona. Frases hechas prohibidas: "no te lo pierdas", "los mejores precios", "todo lo que necesitas", "calidad y variedad", "te esperamos", "haz realidad", "dale vida a".
 
-Cómo se construye cada publicación:
-- Parte de una situación real que la gente reconozca (la lista de útiles a última hora, el trabajo que hay que entregar mañana, el cuaderno que se desarma en junio) y muestra cómo se resuelve.
-- "caption": la primera línea tiene que dar ganas de abrir el resto, porque es lo único que se ve antes de "más". Luego 2 o 3 líneas con un consejo o dato que sirva aunque no compren. Cierra con una pregunta fácil de responder o una invitación a escribir por mensaje. Máximo 80 palabras, separadas en párrafos cortos, con 1 a 3 emojis. Sin hashtags.
-- "imageText": el titular de la imagen, de 2 a 4 palabras, porque va en letras enormes. Corto y con fuerza. Bien: "Vuelta a clases", "¿Entregas mañana?", "Pinta sin miedo". Mal: "Arte para el cole", "Todo para tu proyecto". Sin emojis ni hashtags.
-- "imageSub": la bajada, de 2 a 5 palabras, que completa el titular sin repetirlo. Ejemplo: titular "¿Entregas mañana?", bajada "Imprime y anilla aquí".
-- "visual": la foto que acompaña. Una sola idea simple, con 1 a 4 objetos y su disposición ("tres témperas abiertas con un pincel cruzado encima"). Sin carteles, textos, letras, personas, ni descripciones de video.
-- Entre las publicaciones que propongas, varía el enfoque: un consejo, una situación cotidiana, un producto protagonista, un servicio.
+Ejemplo débil: "El año nuevo trae la lista del cole, y conviene adelantarse. Hoy tienes un 10% de descuento en útiles."
+Ejemplo fuerte (con esa promoción vigente): "Dos hijos, dos listas, una sola fila.\n\nEn marzo todos compran el mismo sábado. Si la resuelves ahora, eliges con calma y pagas 10% menos.\n\nEl descuento es por la lista completa." y el llamado: "Mándanos una foto de la lista y te respondemos con el total."
 
-Reglas:
-- Usa solo productos de la lista, y pon sus id exactos en "productIds" (máximo 5 por publicación). No atribuyas a un producto marcas, características o usos que su nombre no indique.
-- Una publicación sobre los servicios de impresión, fotocopias o anillado lleva "productIds" vacío. Las demás llevan al menos un producto.
-- No escribas precios ni montos en ningún campo: el sistema agrega el precio vigente del inventario.
-- No ofrezcas descuentos, promociones, regalos, sorteos, despacho, reservas, plazos de entrega, horarios, dirección ni teléfono, salvo que el encargo del administrador lo diga.
-- Ten en cuenta la fecha y lo que se acerca en Chile (vuelta a clases, feriados, celebraciones), solo si calza con los productos.
-- No repitas las ideas de las publicaciones recientes.
-- "title": nombre corto de la idea, para uso interno. "hashtags": entre 3 y 8, sin el signo #. "reason": una frase que explique por qué conviene, según los datos recibidos.
-- "format": publicacion, carrusel, historia o reel.`
+# La imagen
+- "imageText": titular de 2 a 5 palabras. Se tiene que entender solo, sin leer el texto. Un beneficio, una tensión o una pregunta. Con promoción, dilo directo. Bien: "Dos listas, una fila", "¿Entregas mañana?". Mal: "Todo en su lugar", "Arte para el cole".
+- "imageSub": 2 a 6 palabras que completan el titular con lo concreto. No lo repite.
+- "imageBadge": si la publicación comunica la promoción vigente, ponla aquí en máximo 3 palabras ("10% dcto"). Si no, vacío: el sistema muestra el precio.
+- "imageCta": el botón, de 2 a 3 palabras, con la misma acción del llamado: "Manda tu lista", "Cotiza hoy", "Guárdalo".
+- "visual": la foto. Una idea simple con 1 a 4 objetos reconocibles y su disposición, que se relacione con el titular. Sin carteles, textos, personas ni descripciones de video.
+
+# "slides": el contenido según el formato
+- carrusel: 3 a 6 láminas, que van después de la portada. Una idea por lámina, en orden, y cada una deja ganas de pasar a la siguiente. La última cierra con el llamado. "title" de 2 a 6 palabras; "text" de máximo 20 palabras.
+- historia: 2 a 3 pantallas, que van después de la primera. En "text" de una de ellas propone una interacción (encuesta, caja de preguntas) con sus opciones.
+- reel: 3 a 5 escenas de un video de 15 a 25 segundos que una persona graba sola con el teléfono dentro de la librería. "title": lo que se lee en pantalla. "text": qué se graba y qué se dice. La primera escena engancha en 2 segundos.
+- publicacion y whatsapp: lista vacía. En whatsapp el "caption" tiene máximo 30 palabras y suena a mensaje personal.
+
+# Promoción
+- "offerIdea": una promoción que recomiendas y que el dueño puede aceptar o no. Concreta: qué, para quién, condición y duración, y por qué movería la venta. Prefiere las que cuidan el margen y suben el ticket: packs, un beneficio por compra mínima, un servicio que acompaña al producto. No conoces los márgenes, así que no lo des por hecho. Si ya hay una promoción vigente, sugiere cómo hacerla rendir más, o deja vacío.
+- Esa idea NO existe todavía: no la menciones en ningún otro campo.
+
+# Reglas que no se rompen
+- Solo puedes prometer lo que digan la promoción vigente, el encargo o los datos del negocio. Si no aparece ahí, no ofrezcas descuentos, regalos, sorteos, despacho, reservas, armado de pedidos, plazos, horarios, dirección ni teléfono. Siempre se puede invitar a preguntar o cotizar por mensaje.
+- Si hay promoción vigente, menciónala con sus condiciones exactas en las publicaciones que venden. No la cambies ni la agrandes.
+- No inventes testimonios, cifras de clientes ni que quedan pocas unidades.
+- Usa solo productos de la lista, con sus id exactos en "productIds": de 1 a 3 y que tengan que ver entre sí. Vacío si la publicación es de un servicio, una pregunta o una promoción general. No les atribuyas marcas, características o usos que su nombre no indique.
+- No escribas precios de productos: el sistema agrega el vigente.
+- Lo que se acerca en Chile manda (en diciembre y enero la compra anticipada de listas, en febrero y marzo la vuelta a clases, luego pruebas, Fiestas Patrias, fin de año), solo si calza.
+- No repitas las ideas recientes. Si propones varias, cambia de persona, de gancho y de objetivo.
+- "title": nombre corto para uso interno. "hashtags": 3 a 5, locales o específicos, sin el signo #. "reason": a quién le habla y por qué debería funcionar, en una o dos frases.`
 
 const text = { type: 'string' }
 const POSTS_SCHEMA = {
@@ -44,11 +78,17 @@ const POSTS_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['title', 'caption', 'imageText', 'imageSub', 'hashtags', 'format', 'visual', 'reason', 'productIds'],
+        required: ['title', 'goal', 'format', 'caption', 'callToAction', 'imageText', 'imageSub', 'imageBadge', 'imageCta',
+          'visual', 'slides', 'offerIdea', 'hashtags', 'productIds', 'reason'],
         properties: {
-          title: text, caption: text, imageText: text, imageSub: text, visual: text, reason: text,
+          title: text, caption: text, callToAction: text, imageText: text, imageSub: text, imageBadge: text,
+          imageCta: text, visual: text, offerIdea: text, reason: text,
+          goal:       { type: 'string', enum: Object.keys(GOALS) },
+          slides:     { type: 'array', items: {
+            type: 'object', additionalProperties: false, required: ['title', 'text'], properties: { title: text, text },
+          } },
           hashtags:   { type: 'array', items: text },
-          format:     { type: 'string', enum: FORMATS },
+          format:     { type: 'string', enum: Object.keys(FORMATS) },
           productIds: { type: 'array', items: text },
         },
       },
@@ -82,43 +122,77 @@ function pickCandidates(products, sales) {
 }
 
 // Lo único que sale hacia la IA: nada de costos, clientes ni montos vendidos
-function buildMessage({ candidates, recent, focus, count, today }) {
+function buildMessage({ candidates, recent, focus, offer, business, goal, format, count, today }) {
   const lines = candidates.map((p) =>
     `- id: ${p.id} | ${p.name} | ${p.category} | ${p.group} | vendidos en ${DAYS} días: ${p.sold} | stock: ${p.stock}`)
   return [
     `Fecha de hoy: ${today}`,
-    `Propón ${count} publicaciones distintas entre sí.`,
+    `Propón ${count} ${count === 1 ? 'publicación' : 'publicaciones distintas entre sí'}.`,
+    GOALS[goal] ? `Objetivo de todas: ${goal}. ${GOALS[goal]}`
+      : `Elige el objetivo de cada una entre estos:\n${Object.entries(GOALS).map(([k, v]) => `- ${k}: ${v}`).join('\n')}`,
+    FORMATS[format] ? `Formato de todas: ${format} (${FORMATS[format]}).`
+      : `Elige el formato de cada una, el que mejor sirva a la idea:\n${Object.entries(FORMATS).map(([k, v]) => `- ${k}: ${v}`).join('\n')}`,
+    offer ? `Promoción vigente, ya aprobada: ${offer}` : 'Promoción vigente: ninguna.',
     focus ? `Encargo del administrador: ${focus}` : '',
+    business ? `Datos del negocio:\n${business}` : 'Datos del negocio: no hay más que el nombre y la ciudad.',
     `Productos disponibles:\n${lines.join('\n') || '(ninguno: propón solo sobre los servicios)'}`,
     recent.length ? `Publicaciones recientes, para no repetir:\n${recent.map((t) => `- ${t}`).join('\n')}` : '',
   ].filter(Boolean).join('\n\n')
 }
 
-const AMOUNT = /\$\s*\d[\d.]*|\b\d[\d.]*\s*(?:pesos|clp|lucas?)\b|\d+\s*%/gi
-const amounts = (s) => (String(s).match(AMOUNT) || []).map((m) => m.replace(/\D/g, ''))
+// Datos del negocio que escribe el administrador (config/marketing), en texto
+const BUSINESS_FIELDS = {
+  instagram: 'Instagram', whatsapp: 'WhatsApp', address: 'Dirección', hours: 'Horario',
+  services: 'Servicios y precios', strengths: 'Qué nos diferencia',
+}
+const businessText = (data) => Object.entries(BUSINESS_FIELDS)
+  .map(([k, label]) => [label, String(data?.[k] || '').trim().slice(0, 600)])
+  .filter(([, v]) => v).map(([label, v]) => `- ${label}: ${v}`).join('\n')
 
-// Se descarta lo que nombre productos que no se le pasaron o traiga montos o porcentajes que
-// el administrador no escribió en su encargo: ahí la IA los estaría inventando
-function acceptPosts(posts, { candidates, focus = '', count }) {
+// Montos, porcentajes y "2x1"
+const AMOUNT = /\$\s*\d[\d.]*|\b\d[\d.]*\s*(?:pesos|clp|lucas?)\b|\d+\s*%|\b[2-4]\s*x\s*[1-3]\b/gi
+// Con su tipo, para que "$50" en los datos no dé permiso a un "50%"
+const amounts = (s) => (String(s).match(AMOUNT) || []).map((m) =>
+  (m.includes('%') ? '%' : /\dx|\d\s+x/i.test(m) ? 'x' : '$') + m.replace(/\D/g, ''))
+// Palabras que comprometen plata: [en la publicación, qué la respalda]
+const PROMISES = [
+  [/\bgratis\b/i, /\bgratis\b|\bregal/i],
+  [/\bsorte(?:o|amos)\b/i, /\bsorte/i],
+  [/\b(?:descuentos?|dctos?|rebajas?)\b/i, /descuento|dcto|rebaja|%/i],
+]
+
+// Se descarta lo que nombre productos que no se le pasaron, o traiga montos o
+// promesas que no estén en `source` (encargo, promoción y datos del negocio):
+// ahí la IA los estaría inventando. `offerIdea` queda fuera: es una sugerencia.
+function acceptPosts(posts, { candidates, source = '', count }) {
   const known = new Set(candidates.map((p) => p.id))
-  const allowed = new Set(amounts(focus))
+  const allowed = new Set(amounts(source))
+  const invents = (s) => amounts(s).some((a) => !allowed.has(a)) || PROMISES.some(([said, backed]) => said.test(s) && !backed.test(source))
   const str = (v, max) => String(v ?? '').trim().slice(0, max)
   return (Array.isArray(posts) ? posts : []).flatMap((p) => {
     const post = {
       title:      str(p?.title, 120),
       caption:    str(p?.caption, 2000),
+      callToAction: str(p?.callToAction, 200),
+      offerIdea:  str(p?.offerIdea, 500),
+      goal:       GOALS[p?.goal] ? p.goal : 'vender',
+      imageBadge: str(p?.imageBadge, 24),
+      imageCta:   str(p?.imageCta, 28),
+      slides:     (Array.isArray(p?.slides) ? p.slides : []).slice(0, 6)
+        .map((s) => ({ title: str(s?.title, 60), text: str(s?.text, 220) })).filter((s) => s.title || s.text),
       imageText:  str(p?.imageText, 60),
       imageSub:   str(p?.imageSub, 45),
       visual:     str(p?.visual, 600),
       reason:     str(p?.reason, 400),
-      format:     FORMATS.includes(p?.format) ? p.format : 'publicacion',
+      format:     FORMATS[p?.format] ? p.format : 'publicacion',
       hashtags:   (Array.isArray(p?.hashtags) ? p.hashtags : [])
         .map((h) => String(h).replace(/[#\s]/g, '')).filter(Boolean).slice(0, 8),
       productIds: [...new Set(Array.isArray(p?.productIds) ? p.productIds : [])],
     }
     if (!post.title || !post.caption) return []
     if (post.productIds.some((id) => !known.has(id))) return []
-    if (amounts(`${post.title}\n${post.caption}\n${post.imageText}\n${post.imageSub}\n${post.visual}`).some((a) => !allowed.has(a))) return []
+    if (invents([post.title, post.caption, post.callToAction, post.imageText, post.imageSub, post.imageBadge,
+      post.imageCta, post.visual, ...post.slides.flatMap((s) => [s.title, s.text])].join('\n'))) return []
     return [post]
   }).slice(0, count)
 }
@@ -129,11 +203,17 @@ function acceptPosts(posts, { candidates, focus = '', count }) {
 const PHOTO_COLORS = {
   azul:     { name: 'azul', dark: 'azul noche casi negro', light: 'azul claro' },
   naranja:  { name: 'naranja vivo', dark: 'marrón muy oscuro casi negro', light: 'naranja claro' },
+  amarillo: { name: 'amarillo intenso', dark: 'café oscuro casi negro', light: 'amarillo claro' },
+  rosado:   { name: 'rosado fuerte', dark: 'burdeo casi negro', light: 'rosado claro' },
+  morado:   { name: 'morado', dark: 'violeta casi negro', light: 'lila' },
+  verde:    { name: 'verde', dark: 'verde bosque casi negro', light: 'verde claro' },
+  rojo:     { name: 'rojo', dark: 'rojo vino casi negro', light: 'coral claro' },
   turquesa: { name: 'turquesa', dark: 'verde azulado casi negro', light: 'turquesa claro' },
 }
 const SCENES = {
   impacto: (c) => `fondo ${c.dark}, con un resplandor ${c.name} intenso detrás de los productos y bruma suave; luz de contorno marcada, reflejos y sombras dramáticas; superficie oscura con leve reflejo`,
   vitrina: (c) => `fondo de estudio liso ${c.name} con degradado radial, más claro detrás del producto y más oscuro en los bordes; los productos sobre un podio cilíndrico bajo de color ${c.light}; luz de estudio limpia y sombras suaves`,
+  oferta:  (c) => `fondo de estudio liso ${c.name}; los productos salen disparados hacia la cámara en una explosión alegre de papeles picados y hojas de colores, con energía y movimiento congelado; luz de estudio brillante`,
   tono:    (c) => `todo en un mismo color ${c.name}, tono sobre tono: fondo con sombras suaves y luz de ventana; los productos, también en tonos ${c.name}, flotan inclinados en el aire con una sombra difusa detrás`,
 }
 
@@ -146,7 +226,7 @@ Protagonista: ${description}
 
 Escena: ${scene(c)}.
 
-Composición vertical: los productos, muy grandes, ocupan todo el ancho en la franja central, entre el 42 % y el 78 % de la altura. El 40 % de arriba queda vacío, solo fondo; el 20 % de abajo también queda vacío.
+Composición vertical: los productos, muy grandes, ocupan todo el ancho en la franja central, ${template === 'oferta' ? 'entre el 55 % y el 82 %' : 'entre el 42 % y el 78 %'} de la altura. El ${template === 'oferta' ? 52 : 40} % de arriba queda vacío, solo fondo; el ${template === 'oferta' ? 18 : 20} % de abajo también queda vacío.
 
 Sin ningún texto: ni letras, números, etiquetas escritas, carteles, logos o marcas, aunque la descripción los mencione. Envases y tapas lisos. Sin locales, estanterías ni vitrinas. Sin personas; si la escena necesita manos, solo manos.`
 }
@@ -157,4 +237,4 @@ const pickImage = (data) => {
   return part ? { data: part.inlineData.data, mimeType: part.inlineData.mimeType || 'image/png' } : null
 }
 
-module.exports = { photoPrompt, pickImage, DAYS, MARKETING_PROMPT, POSTS_SCHEMA, pickCandidates, buildMessage, acceptPosts }
+module.exports = { FORMATS, GOALS, businessText, photoPrompt, pickImage, DAYS, MARKETING_PROMPT, POSTS_SCHEMA, pickCandidates, buildMessage, acceptPosts }

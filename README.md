@@ -86,6 +86,7 @@ purchases/  — pedidos a proveedores (próximo sprint)
 cashflow/   — movimientos de caja
 config/     — configuración del negocio
 marketing_posts/ — ideas de publicaciones y su estado
+config/marketing — datos del negocio que la IA puede usar en Marketing
 ```
 
 ---
