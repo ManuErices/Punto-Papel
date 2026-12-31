@@ -114,4 +114,18 @@ function acceptPosts(posts, { candidates, focus = '', count }) {
   }).slice(0, count)
 }
 
-module.exports = { DAYS, MARKETING_PROMPT, POSTS_SCHEMA, pickCandidates, buildMessage, acceptPosts }
+// La foto va detrás del logo, la frase y los precios, que los pone la app: por
+// eso no debe traer letras ni mostrar un producto como si fuera el que se vende
+const photoPrompt = (description) => `Fotografía realista para las redes sociales de una librería de barrio en Chile.
+
+Escena: ${description}
+
+Condiciones: luz natural, colores vivos y ambiente cálido. El motivo principal al centro. Sin textos, letras, números, precios, logos ni marcas en ninguna parte. Productos genéricos, sin marcas reconocibles. Sin personas reconocibles: si hacen falta, solo manos.`
+
+// La imagen de la respuesta de Gemini, o null si no vino ninguna
+const pickImage = (data) => {
+  const part = (data?.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData?.data && !p.thought)
+  return part ? { data: part.inlineData.data, mimeType: part.inlineData.mimeType || 'image/png' } : null
+}
+
+module.exports = { photoPrompt, pickImage, DAYS, MARKETING_PROMPT, POSTS_SCHEMA, pickCandidates, buildMessage, acceptPosts }

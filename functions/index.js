@@ -578,3 +578,52 @@ exports.suggestPosts = onCall(
     throw new HttpsError('internal', err.response?.data?.error?.message || err.message)
   }
 })
+
+// ─── Función 7: Crear una foto con IA para una publicación ────────────────────
+// Usa Gemini en Vertex AI con la identidad del propio proyecto: no hay clave
+// que guardar, pero el proyecto debe tener activada la API de Vertex AI.
+//
+// OJO con el costo: cada foto cuesta cerca de USD 0,07. No se guarda en el
+// servidor, así que volver a pedirla se cobra de nuevo.
+const IMAGE_MODEL = 'gemini-3.1-flash-image'
+
+exports.generatePostPhoto = onCall(
+  { ...callOpts, timeoutSeconds: 180, memory: '512MiB' },
+  async (request) => {
+  requireAdmin(request)
+
+  const description = String(request.data?.description || '').trim().slice(0, 600)
+  if (!description) throw new HttpsError('invalid-argument', 'Describe la foto que quieres')
+
+  try {
+    const { access_token: token } = await admin.credential.applicationDefault().getAccessToken()
+    const { data } = await axios.post(
+      `https://aiplatform.googleapis.com/v1/projects/${process.env.GCLOUD_PROJECT}/locations/global/publishers/google/models/${IMAGE_MODEL}:generateContent`,
+      {
+        contents: [{ role: 'user', parts: [{ text: marketing.photoPrompt(description) }] }],
+        generationConfig: {
+          responseModalities: ['TEXT', 'IMAGE'],
+          imageConfig: { aspectRatio: request.data?.vertical ? '1:1' : '16:9' },
+        },
+      },
+      { headers: { Authorization: `Bearer ${token}` }, timeout: 150000 }
+    )
+    const image = marketing.pickImage(data)
+    if (!image) {
+      console.error('generatePostPhoto sin imagen:', data?.candidates?.[0]?.finishReason, data?.promptFeedback)
+      throw new HttpsError('failed-precondition', 'La IA no entregó una foto. Prueba con otra descripción.')
+    }
+    return image
+  } catch (err) {
+    if (err instanceof HttpsError) throw err
+    const status = err.response?.status
+    console.error('Error generatePostPhoto:', err.response?.data || err.message)
+    if (status === 403) {
+      throw new HttpsError('failed-precondition', 'Falta activar Vertex AI en Google Cloud, o darle permiso a las funciones para usarlo.')
+    }
+    if (status === 429) {
+      throw new HttpsError('resource-exhausted', 'Se alcanzó el límite de fotos por ahora. Espera un minuto e intenta de nuevo.')
+    }
+    throw new HttpsError('internal', err.response?.data?.error?.message || err.message)
+  }
+})

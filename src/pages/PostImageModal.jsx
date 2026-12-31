@@ -1,16 +1,22 @@
 import { useState, useEffect, useRef } from 'react'
 import { Modal, Button, Chips, Field, Notice, inputCls } from '../components/ui'
-import { updatePost } from '../firebase/marketing'
-import { IMAGE_STYLES, drawPost, loadImage } from '../lib/postImage'
+import { updatePost, generatePostPhoto } from '../firebase/marketing'
+import { IMAGE_STYLES, drawPost, loadImage, isVertical } from '../lib/postImage'
 import { normalize } from '../lib/text'
 
 const STYLE_OPTIONS = Object.entries(IMAGE_STYLES).map(([key, s]) => ({ key, label: s.label }))
+
+// Fotos de la IA ya pagadas, para no perderlas al cerrar la ventana. Duran
+// hasta recargar la página.
+const aiPhotos = new Map()
 
 export default function PostImageModal({ post, products, onClose }) {
   const canvasRef = useRef(null)
   const [text, setText]   = useState(post.imageText || post.title)
   const [style, setStyle] = useState(post.imageStyle || 'azul')
-  const [photo, setPhoto] = useState(null)
+  const [photo, setPhoto] = useState(() => aiPhotos.get(post.id) || null)
+  const [description, setDescription] = useState(post.visual || '')
+  const [working, setWorking] = useState(false)
   const [logo, setLogo]   = useState(null)
   const [error, setError] = useState('')
 
@@ -35,6 +41,20 @@ export default function PostImageModal({ post, products, onClose }) {
     catch { setError('No se pudo abrir esa foto. Prueba con una en formato JPG o PNG.') }
     finally { URL.revokeObjectURL(url) }
   }
+
+  const createPhoto = async () => {
+    setWorking(true); setError('')
+    try {
+      const img = await loadImage(await generatePostPhoto({ description, vertical: isVertical(post.format) }))
+      aiPhotos.set(post.id, img)
+      setPhoto(img)
+    } catch (err) {
+      console.error(err)
+      setError(`No se pudo crear la foto: ${err.message}`)
+    } finally { setWorking(false) }
+  }
+
+  const removePhoto = () => { aiPhotos.delete(post.id); setPhoto(null) }
 
   const getFile = () => new Promise((resolve, reject) => {
     const name = `${normalize(post.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'publicacion'}.png`
@@ -88,12 +108,23 @@ export default function PostImageModal({ post, products, onClose }) {
             <label className="inline-flex items-center rounded-xl px-4 py-2 text-[12px] font-medium cursor-pointer
               bg-black/5 dark:bg-white/[0.06] text-gray-700 dark:text-white/70 border border-black/[0.08] dark:border-white/[0.1]
               focus-within:ring-2 focus-within:ring-indigo-500/30">
-              {photo ? 'Cambiar foto' : 'Agregar foto'}
+              {photo ? 'Usar otra foto mía' : 'Agregar foto mía'}
               <input type="file" accept="image/*" onChange={choosePhoto} className="sr-only" />
             </label>
-            {photo && <Button variant="secondary" onClick={() => setPhoto(null)}>Quitar foto</Button>}
+            {photo && <Button variant="secondary" onClick={removePhoto}>Quitar foto</Button>}
           </div>
-          {post.visual && <p className="text-[11px] text-gray-500 dark:text-white/40">Foto sugerida: {post.visual}</p>}
+          <Field label="Qué debe mostrar la foto">
+            <textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={600} rows={3} disabled={working}
+              className={inputCls.replace('h-9', 'py-2 resize-none')} />
+          </Field>
+          <div>
+            <Button variant="secondary" onClick={createPhoto} disabled={working || !description.trim()}>
+              {working ? 'Creando foto...' : 'Crear foto con IA'}
+            </Button>
+            <p className="text-[11px] text-gray-500 dark:text-white/40 mt-1.5">
+              Cada foto cuesta cerca de US$0,07. Revisa que no muestre algo que no vendes.
+            </p>
+          </div>
           {error && <Notice variant="error">{error}</Notice>}
           <div className="flex flex-wrap gap-2 mt-auto">
             <Button onClick={download} disabled={!ready}>Descargar imagen</Button>

@@ -14,7 +14,7 @@ const MAX_ROWS = 4
 const MAX_ROWS_PHOTO = 3 // la foto le quita espacio al título
 
 // Historias y reels van verticales; arriba y abajo Instagram tapa con botones
-const isVertical = (format) => format === 'historia' || format === 'reel'
+export const isVertical = (format) => format === 'historia' || format === 'reel'
 const sizeFor = (format) => isVertical(format)
   ? { w: 1080, h: 1920, top: 250, bottom: 300 }
   : { w: 1080, h: 1350, top: 70, bottom: 70 }
