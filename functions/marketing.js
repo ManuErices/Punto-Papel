@@ -18,7 +18,8 @@ Voz de la marca: la de una librera que sabe de lo suyo y te da el dato. Español
 Cómo se construye cada publicación:
 - Parte de una situación real que la gente reconozca (la lista de útiles a última hora, el trabajo que hay que entregar mañana, el cuaderno que se desarma en junio) y muestra cómo se resuelve.
 - "caption": la primera línea tiene que dar ganas de abrir el resto, porque es lo único que se ve antes de "más". Luego 2 o 3 líneas con un consejo o dato que sirva aunque no compren. Cierra con una pregunta fácil de responder o una invitación a escribir por mensaje. Máximo 80 palabras, separadas en párrafos cortos, con 1 a 3 emojis. Sin hashtags.
-- "imageText": el titular de la imagen, de 3 a 7 palabras. Una pregunta, un dato o una frase con la que alguien se identifique; nunca el nombre de una categoría. Bien: "¿Y si la lista ya estuviera lista?". Mal: "Arte para el cole". Sin emojis ni hashtags.
+- "imageText": el titular de la imagen, de 2 a 4 palabras, porque va en letras enormes. Corto y con fuerza. Bien: "Vuelta a clases", "¿Entregas mañana?", "Pinta sin miedo". Mal: "Arte para el cole", "Todo para tu proyecto". Sin emojis ni hashtags.
+- "imageSub": la bajada, de 2 a 5 palabras, que completa el titular sin repetirlo. Ejemplo: titular "¿Entregas mañana?", bajada "Imprime y anilla aquí".
 - "visual": la foto que acompaña. Una sola idea simple, con 1 a 4 objetos y su disposición ("tres témperas abiertas con un pincel cruzado encima"). Sin carteles, textos, letras, personas, ni descripciones de video.
 - Entre las publicaciones que propongas, varía el enfoque: un consejo, una situación cotidiana, un producto protagonista, un servicio.
 
@@ -43,9 +44,9 @@ const POSTS_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['title', 'caption', 'imageText', 'hashtags', 'format', 'visual', 'reason', 'productIds'],
+        required: ['title', 'caption', 'imageText', 'imageSub', 'hashtags', 'format', 'visual', 'reason', 'productIds'],
         properties: {
-          title: text, caption: text, imageText: text, visual: text, reason: text,
+          title: text, caption: text, imageText: text, imageSub: text, visual: text, reason: text,
           hashtags:   { type: 'array', items: text },
           format:     { type: 'string', enum: FORMATS },
           productIds: { type: 'array', items: text },
@@ -93,10 +94,10 @@ function buildMessage({ candidates, recent, focus, count, today }) {
   ].filter(Boolean).join('\n\n')
 }
 
-const AMOUNT = /\$\s*\d[\d.]*|\b\d[\d.]*\s*(?:pesos|clp|lucas?)\b/gi
+const AMOUNT = /\$\s*\d[\d.]*|\b\d[\d.]*\s*(?:pesos|clp|lucas?)\b|\d+\s*%/gi
 const amounts = (s) => (String(s).match(AMOUNT) || []).map((m) => m.replace(/\D/g, ''))
 
-// Se descarta lo que nombre productos que no se le pasaron o traiga montos que
+// Se descarta lo que nombre productos que no se le pasaron o traiga montos o porcentajes que
 // el administrador no escribió en su encargo: ahí la IA los estaría inventando
 function acceptPosts(posts, { candidates, focus = '', count }) {
   const known = new Set(candidates.map((p) => p.id))
@@ -106,7 +107,8 @@ function acceptPosts(posts, { candidates, focus = '', count }) {
     const post = {
       title:      str(p?.title, 120),
       caption:    str(p?.caption, 2000),
-      imageText:  str(p?.imageText, 90),
+      imageText:  str(p?.imageText, 60),
+      imageSub:   str(p?.imageSub, 45),
       visual:     str(p?.visual, 600),
       reason:     str(p?.reason, 400),
       format:     FORMATS.includes(p?.format) ? p.format : 'publicacion',
@@ -116,29 +118,38 @@ function acceptPosts(posts, { candidates, focus = '', count }) {
     }
     if (!post.title || !post.caption) return []
     if (post.productIds.some((id) => !known.has(id))) return []
-    if (amounts(`${post.title}\n${post.caption}\n${post.imageText}\n${post.visual}`).some((a) => !allowed.has(a))) return []
+    if (amounts(`${post.title}\n${post.caption}\n${post.imageText}\n${post.imageSub}\n${post.visual}`).some((a) => !allowed.has(a))) return []
     return [post]
   }).slice(0, count)
 }
 
-// La foto ocupa toda la imagen y encima van el titular, el precio y el logo, que
-// pone la app. Por eso se pide siempre la misma puesta en escena: fondo liso del
-// color de la marca, mitad de arriba vacía y nada escrito.
-const BACKDROPS = {
-  azul:    'azul marino intenso (#003F7F)',
-  naranja: 'naranja vivo (#F25A12)',
-  claro:   'crema cálido claro (#FFF1DC)',
+// La foto ocupa toda la imagen y encima van los textos, que pone la app
+// (src/lib/postImage.js). Por eso cada diseño pide su propia puesta en escena,
+// siempre con el producto en la franja del medio y sin nada escrito.
+const PHOTO_COLORS = {
+  azul:     { name: 'azul', dark: 'azul noche casi negro', light: 'azul claro' },
+  naranja:  { name: 'naranja vivo', dark: 'marrón muy oscuro casi negro', light: 'naranja claro' },
+  turquesa: { name: 'turquesa', dark: 'verde azulado casi negro', light: 'turquesa claro' },
+}
+const SCENES = {
+  impacto: (c) => `fondo ${c.dark}, con un resplandor ${c.name} intenso detrás de los productos y bruma suave; luz de contorno marcada, reflejos y sombras dramáticas; superficie oscura con leve reflejo`,
+  vitrina: (c) => `fondo de estudio liso ${c.name} con degradado radial, más claro detrás del producto y más oscuro en los bordes; los productos sobre un podio cilíndrico bajo de color ${c.light}; luz de estudio limpia y sombras suaves`,
+  tono:    (c) => `todo en un mismo color ${c.name}, tono sobre tono: fondo con sombras suaves y luz de ventana; los productos, también en tonos ${c.name}, flotan inclinados en el aire con una sombra difusa detrás`,
 }
 
-const photoPrompt = (description, style) => `Fotografía publicitaria de estudio, de nivel profesional, para el Instagram de una marca de papelería moderna.
+const photoPrompt = (description, { template, color } = {}) => {
+  const c = PHOTO_COLORS[color] || PHOTO_COLORS.azul
+  const scene = SCENES[template] || SCENES.impacto
+  return `Fotografía publicitaria hiperrealista de producto, calidad de campaña, para el Instagram de una papelería moderna.
 
-Objetos: ${description}
+Protagonista: ${description}
 
-Composición vertical. Fondo y superficie continuos, lisos, de un solo color: ${BACKDROPS[style] || BACKDROPS.azul}, de borde a borde y sin línea de horizonte. Los objetos van agrupados y grandes en la mitad de abajo, algo cargados a la izquierda, sin llegar al borde inferior; la esquina inferior derecha queda libre. La mitad de arriba queda completamente vacía: solo el color del fondo.
+Escena: ${scene(c)}.
 
-Luz de estudio suave desde arriba a la izquierda, sombras delicadas, foco nítido, texturas de papel y pintura visibles. Los objetos contrastan con el fondo, en una paleta limitada de azul marino, naranja, amarillo, turquesa y blanco.
+Composición vertical: los productos, muy grandes, ocupan todo el ancho en la franja central, entre el 42 % y el 78 % de la altura. El 40 % de arriba queda vacío, solo fondo; el 20 % de abajo también queda vacío.
 
-Sin ningún texto: ni letras, números, etiquetas escritas, carteles, logos o marcas, aunque la descripción los mencione. Envases y tapas lisos. Sin locales, estanterías, vitrinas ni decoración de fondo. Sin personas; si la escena necesita manos, solo manos.`
+Sin ningún texto: ni letras, números, etiquetas escritas, carteles, logos o marcas, aunque la descripción los mencione. Envases y tapas lisos. Sin locales, estanterías ni vitrinas. Sin personas; si la escena necesita manos, solo manos.`
+}
 
 // La imagen de la respuesta de Gemini, o null si no vino ninguna
 const pickImage = (data) => {
