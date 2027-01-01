@@ -2,9 +2,12 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { getSuppliers, addSupplier, updateSupplier, deleteSupplier, purchaseBelongsTo } from '../firebase/suppliers'
 import { getPurchases } from '../firebase/purchases'
-import { Card, Button, Badge, Notice } from '../components/ui'
-import { fmt, plural } from '../lib/format'
+import { Button, Badge, Notice, Spinner, inputCls } from '../components/ui'
+import { Page, Panel, Kpi, KpiGrid, Delta, Row, Segmented, DataTable, LinkButton } from '../components/ui/panels'
+import { ColumnChart } from '../components/charts'
+import { fmt, fmtDate, fmtShort, fmtNum, plural } from '../lib/format'
 import { matchesSearch, normalize } from '../lib/text'
+import { purchasesByMonth, purchasesBySupplier, lastYearOf, supplierProducts } from '../lib/analysis'
 import { PURCHASE_STATUS, isOpenPurchase, purchasesTotal } from '../lib/purchaseStatus'
 
 const CATEGORIES = [
@@ -41,6 +44,91 @@ function initials(name) {
   return name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()
 }
 
+function Avatar({ name }) {
+  return (
+    <div className="w-9 h-9 rounded-xl flex items-center justify-center text-white text-[12px] font-semibold shrink-0" style={{ background: supplierColor(name) }}>
+      {initials(name)}
+    </div>
+  )
+}
+
+function SupplierDetail({ supplier: s, navigate, onBack, onEdit, onDelete }) {
+  const products = supplierProducts(s.history)
+  const phone    = whatsappNumber(s.phone)
+  const data     = [['Contacto', s.contact], ['Teléfono', s.phone], ['Correo', s.email], ['RUT', s.rut], ['Notas', s.notes]].filter(([, v]) => v)
+  const links    = [
+    phone && ['WhatsApp', `https://wa.me/${phone}`],
+    s.phone && ['Llamar', `tel:${s.phone.replace(/[^\d+]/g, '')}`],
+    s.email && ['Correo', `mailto:${s.email}`],
+  ].filter(Boolean)
+  return (
+    <div className="flex flex-col gap-4 min-w-0">
+      <LinkButton onClick={onBack} className="lg:hidden self-start">← Volver a la lista</LinkButton>
+      <Panel>
+        <div className="flex items-start justify-between gap-3 mb-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <Avatar name={s.name} />
+            <div className="min-w-0">
+              <h2 className="text-[16px] font-semibold text-gray-900 dark:text-white">{s.name}</h2>
+              {s.category && <p className="text-[12px] text-gray-500 dark:text-white/50">{s.category}</p>}
+            </div>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <LinkButton onClick={onEdit}>Editar</LinkButton>
+            <button onClick={onDelete} className="text-[12px] font-medium text-red-600 dark:text-red-400 hover:underline">Eliminar</button>
+          </div>
+        </div>
+        {data.length > 0 && (
+          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 mb-4">
+            {data.map(([label, val]) => (
+              <div key={label} className={label === 'Notas' ? 'sm:col-span-2' : ''}>
+                <dt className="text-[11px] text-gray-500 dark:text-white/50">{label}</dt>
+                <dd className="text-[13px] text-gray-800 dark:text-white/85 break-words">{val}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => navigate(`/compras?nueva=${encodeURIComponent(s.name)}`)}>+ Nueva orden</Button>
+          {links.map(([label, href]) => (
+            <a key={label} href={href} {...(label === 'WhatsApp' ? { target: '_blank', rel: 'noreferrer' } : {})}
+              className="px-3 py-2 rounded-xl text-[12px] font-medium bg-black/[0.04] dark:bg-white/[0.06] text-gray-700 dark:text-white/70 border border-black/[0.08] dark:border-white/[0.08]">
+              {label}
+            </a>
+          ))}
+        </div>
+      </Panel>
+
+      {s.count === 0 ? <Panel empty="Sin compras registradas a este proveedor" /> : (
+        <>
+          <Panel title="Compras por mes" subtitle={`${fmt(s.total)} en ${plural(s.count, 'orden', 'órdenes')} desde que lo registras`}>
+            <ColumnChart height={190} label="Compras por mes" format={fmt} formatAxis={fmtShort} points={purchasesByMonth(s.history)}
+              series={[{ name: 'Comprado', color: 'var(--chart-1)' }]} />
+          </Panel>
+          <Panel flush title="Qué le compras" subtitle="El cambio compara el costo por unidad de las dos últimas compras" empty={products.length === 0 && 'Sin detalle de productos'}>
+            <DataTable rows={products} rowKey={(p) => p.key} pageSize={8} minWidth={500} initialSort={{ key: 'total', desc: true }} columns={[
+              { key: 'name', label: 'Producto', sort: (p) => p.name, render: (p) => (
+                <div className="max-w-[120px] sm:max-w-[240px]"><p className="truncate text-gray-900 dark:text-white" title={p.name}>{p.name}</p><p className="text-[11px] text-gray-500 dark:text-white/50">{plural(p.times, 'compra')}</p></div>
+              ) },
+              { key: 'units', label: 'Unidades', num: true, wide: true, sort: (p) => p.units, render: (p) => fmtNum(p.units) },
+              { key: 'cost', label: 'Último costo', num: true, sort: (p) => p.cost, render: (p) => (p.cost ? fmt(p.cost) : '—') },
+              { key: 'delta', label: 'Cambio', num: true, sort: (p) => p.delta, render: (p) => (p.delta === null ? '—' : <Delta value={p.delta} invert />) },
+              { key: 'total', label: 'Total', num: true, wide: true, sort: (p) => p.total, render: (p) => <span className="font-medium text-gray-900 dark:text-white">{fmt(p.total)}</span> },
+            ]} />
+          </Panel>
+          <Panel title="Historial de compras">
+            {s.history.slice(0, 20).map((p) => (
+              <Row key={p.id} onClick={() => navigate(`/compras?orden=${p.id}`)}
+                title={`${plural(p.items?.length || 0, 'producto')}${p.notes ? ` · ${p.notes}` : ''}`} detail={fmtDate(p.createdAt)}
+                value={fmt(p.total || 0)} valueDetail={<Badge variant={PURCHASE_STATUS[p.status]?.variant || 'default'}>{PURCHASE_STATUS[p.status]?.label || p.status}</Badge>} />
+            ))}
+          </Panel>
+        </>
+      )}
+    </div>
+  )
+}
+
 export default function Suppliers() {
   const navigate                      = useNavigate()
   const [params, setParams]           = useSearchParams()
@@ -48,6 +136,7 @@ export default function Suppliers() {
   const [suppliers, setSuppliers]     = useState([])
   const [purchases, setPurchases]     = useState([])
   const [search, setSearch]           = useState('')
+  const [order, setOrder]             = useState('total') // total | last | name
   const [showForm, setShowForm]       = useState(false)
   const [editing, setEditing]         = useState(null)
   const [form, setForm]               = useState(EMPTY)
@@ -74,16 +163,26 @@ export default function Suppliers() {
 
   useEffect(() => { load() }, [])
 
-  const filtered = suppliers.filter((s) => matchesSearch(search, s.name, s.category, s.contact, s.rut))
+  const rows = suppliers.map((s) => {
+    const history = purchases.filter((p) => purchaseBelongsTo(p, s))
+    return {
+      ...s, history, count: history.length,
+      total:   purchasesTotal(history),
+      pending: history.filter(isOpenPurchase).length,
+      last:    history[0]?.createdAt?.toMillis?.() || 0,
+    }
+  })
+  const filtered = rows.filter((s) => matchesSearch(search, s.name, s.category, s.contact, s.rut))
+    .sort((a, b) => (order === 'name' ? 0 : b[order] - a[order]) || a.name.localeCompare(b.name, 'es'))
+  const maxTotal = Math.max(1, ...rows.map((s) => s.total))
+  const detail   = rows.find((s) => s.id === params.get('id'))
 
-  // Stats por proveedor
-  const supplierStats = (supplier) => {
-    const hist = purchases.filter((p) => purchaseBelongsTo(p, supplier))
-    const total   = purchasesTotal(hist)
-    const pending = hist.filter(isOpenPurchase).length
-    const last    = hist[0]?.createdAt?.toDate?.()
-    return { total, count: hist.length, pending, last, history: hist }
-  }
+  const year      = lastYearOf(purchases)
+  const yearTotal = purchasesTotal(year)
+  const ranking   = purchasesBySupplier(year)
+  const top3      = ranking.slice(0, 3).reduce((a, s) => a + s.value, 0)
+  const active    = rows.filter((s) => s.last > Date.now() - 90 * 86400000).length
+  const open      = purchases.filter(isOpenPurchase)
 
   const openNew = () => {
     setForm(EMPTY); setEditing(null); setFormError(''); setShowForm(true)
@@ -128,254 +227,61 @@ export default function Suppliers() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <Page title="Proveedores" subtitle={plural(suppliers.length, 'proveedor registrado', 'proveedores registrados')}
+      actions={<Button onClick={openNew}>+ Nuevo proveedor</Button>}>
 
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-white">
-            Proveedores
-          </h1>
-          <p className="text-xs text-gray-400 dark:text-white/30 mt-0.5">
-            {suppliers.length} proveedor{suppliers.length !== 1 ? 'es' : ''} registrado{suppliers.length !== 1 ? 's' : ''}
-          </p>
-        </div>
-        <Button onClick={openNew}>+ Nuevo proveedor</Button>
-      </div>
+      {loadError ? <Notice variant="error">No se pudieron cargar los proveedores. Revisa la conexión y recarga la página.</Notice>
+        : loading ? <Spinner className="h-64" /> : (
+          <>
+            <KpiGrid>
+              <Kpi label="Comprado en 12 meses" value={fmt(yearTotal)} hint="a todos los proveedores" />
+              <Kpi label="Activos" value={active} hint="con compras en los últimos 90 días" />
+              <Kpi label="Pedidos por recibir" value={open.length} hint={open.length > 0 ? fmt(purchasesTotal(open)) : 'nada pendiente'}
+                onClick={open.length > 0 ? () => navigate('/compras?estado=abiertas') : undefined} />
+              <Kpi label="Tus 3 principales" value={yearTotal > 0 ? `${Math.round((top3 / yearTotal) * 100)}%` : '—'} hint="de lo que compras" />
+            </KpiGrid>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-4">
-
-        {/* Left — list */}
-        <div className="flex flex-col gap-3">
-          <input
-            type="text"
-            placeholder="Buscar proveedor, categoría o contacto..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="h-10 rounded-xl px-3 text-sm w-full
-              bg-black/[0.04] dark:bg-white/[0.05]
-              border border-black/[0.08] dark:border-white/[0.08]
-              text-gray-900 dark:text-white
-              placeholder:text-gray-400 dark:placeholder:text-white/25
-              focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-          />
-
-          {loadError ? (
-            <Card><p className="text-sm text-red-400 text-center py-10">Error al cargar proveedores. Recarga la página.</p></Card>
-          ) : loading ? (
-            <div className="flex items-center justify-center py-12">
-              <div className="w-5 h-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
-            </div>
-          ) : filtered.length === 0 ? (
-            <Card>
-              <p className="text-sm text-gray-400 dark:text-white/25 text-center py-10">
-                {search ? 'Sin resultados' : 'No hay proveedores. Crea el primero.'}
-              </p>
-            </Card>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {filtered.map((s) => {
-                const stats   = supplierStats(s)
-                const isActive = selected?.id === s.id
-                return (
-                  <button
-                    key={s.id}
-                    onClick={() => setSelected(isActive ? null : s)}
-                    className={`w-full text-left p-4 rounded-2xl border transition-all
-                      ${isActive
-                        ? 'border-indigo-500/40 dark:border-indigo-400/30'
-                        : 'bg-white dark:bg-white/[0.03] border-black/[0.07] dark:border-white/[0.07] hover:border-black/[0.12] dark:hover:border-white/[0.12]'
-                      }`}
-                    style={isActive ? { background: 'linear-gradient(135deg,rgba(99,102,241,0.06),rgba(139,92,246,0.04))' } : {}}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-xl flex items-center justify-center
-                        text-white text-[12px] font-semibold shrink-0"
-                        style={{ background: supplierColor(s.name) }}>
-                        {initials(s.name)}
-                      </div>
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-4 items-start">
+              <Panel flush className={detail ? 'hidden lg:block' : ''}>
+                <div className="flex flex-wrap items-center gap-2 p-4">
+                  <input type="text" placeholder="Buscar proveedor o contacto..." aria-label="Buscar proveedor" value={search}
+                    onChange={(e) => setSearch(e.target.value)} className={`${inputCls} flex-1 min-w-[180px]`} />
+                  <Segmented label="Ordenar" value={order} onChange={setOrder}
+                    options={[{ key: 'total', label: 'Más comprado' }, { key: 'last', label: 'Reciente' }, { key: 'name', label: 'A-Z' }]} />
+                </div>
+                {filtered.length === 0 && (
+                  <p className="text-[13px] text-gray-500 dark:text-white/50 text-center py-10">{search ? 'Sin resultados' : 'No hay proveedores. Crea el primero.'}</p>
+                )}
+                <div className="lg:max-h-[720px] overflow-y-auto">
+                  {filtered.map((s) => (
+                    <button key={s.id} onClick={() => setSelected(detail?.id === s.id ? null : s)} aria-pressed={detail?.id === s.id}
+                      className={`w-full text-left flex items-center gap-3 px-4 py-3 border-t border-black/[0.05] dark:border-white/[0.06] transition-colors ${
+                        detail?.id === s.id ? 'bg-indigo-500/[0.08]' : 'hover:bg-black/[0.02] dark:hover:bg-white/[0.03]'}`}>
+                      <Avatar name={s.name} />
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-[13px] font-medium text-gray-900 dark:text-white truncate">
-                            {s.name}
-                          </p>
-                          {stats.pending > 0 && (
-                            <Badge variant="low">{stats.pending} pendiente{stats.pending !== 1 ? 's' : ''}</Badge>
-                          )}
+                        <div className="flex items-baseline justify-between gap-3">
+                          <p className="text-[13px] font-medium text-gray-900 dark:text-white truncate">{s.name}</p>
+                          <p className="text-[13px] font-medium text-gray-900 dark:text-white tabular-nums shrink-0">{s.total > 0 ? fmt(s.total) : '—'}</p>
                         </div>
-                        <div className="flex items-center gap-2 mt-0.5">
-                          {s.category && (
-                            <span className="text-[11px] text-gray-400 dark:text-white/30">{s.category}</span>
-                          )}
-                          {s.category && stats.count > 0 && (
-                            <span className="text-gray-300 dark:text-white/15">·</span>
-                          )}
-                          {stats.count > 0 && (
-                            <span className="text-[11px] text-gray-400 dark:text-white/30">
-                              {stats.count} compra{stats.count !== 1 ? 's' : ''} · {fmt(stats.total)}
-                            </span>
-                          )}
+                        <div className="h-1 my-1.5">
+                          <div className="h-full rounded-r" style={{ width: `${(Math.max(0, s.total) / maxTotal) * 100}%`, background: 'var(--chart-1)' }} />
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-gray-500 dark:text-white/50">
+                          <span className="truncate">{[s.category, s.last ? `última compra ${new Date(s.last).toLocaleDateString('es-CL')}` : 'sin compras'].filter(Boolean).join(' · ')}</span>
+                          {s.pending > 0 && <span className="shrink-0 whitespace-nowrap"><Badge variant="low">{plural(s.pending, 'pendiente')}</Badge></span>}
                         </div>
                       </div>
-                    </div>
-                  </button>
-                )
-              })}
+                    </button>
+                  ))}
+                </div>
+              </Panel>
+
+              {detail ? <SupplierDetail key={detail.id} supplier={detail} navigate={navigate} onBack={() => setSelected(null)}
+                onEdit={() => openEdit(detail)} onDelete={() => handleDelete(detail.id, detail.name, detail.count > 0)} />
+                : <Panel className="hidden lg:block" empty="Elige un proveedor para ver qué le compras, cómo cambian sus precios y su historial" />}
             </div>
-          )}
-        </div>
-
-        {/* Right — detail or empty state */}
-        <div className="flex flex-col gap-3">
-          {!selected ? (
-            <Card>
-              <div className="text-center py-10">
-                <div className="w-10 h-10 rounded-2xl bg-black/[0.04] dark:bg-white/[0.06]
-                  flex items-center justify-center mx-auto mb-3">
-                  <svg width="18" height="18" viewBox="0 0 16 16" fill="none"
-                    stroke="currentColor" strokeWidth="1.5"
-                    className="text-gray-400 dark:text-white/30">
-                    <path d="M8 1v14M1 8h14"/>
-                  </svg>
-                </div>
-                <p className="text-sm text-gray-400 dark:text-white/30">Selecciona un proveedor</p>
-                <p className="text-[11px] text-gray-300 dark:text-white/20 mt-1">
-                  para ver su información y historial de compras
-                </p>
-              </div>
-            </Card>
-          ) : (
-            <>
-              {/* Supplier detail */}
-              <Card>
-                <div className="flex items-start justify-between mb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl flex items-center justify-center
-                      text-white text-[13px] font-semibold shrink-0"
-                      style={{ background: supplierColor(selected.name) }}>
-                      {initials(selected.name)}
-                    </div>
-                    <div>
-                      <p className="text-[15px] font-semibold text-gray-900 dark:text-white">
-                        {selected.name}
-                      </p>
-                      {selected.category && (
-                        <p className="text-[11px] text-gray-400 dark:text-white/30">{selected.category}</p>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => openEdit(selected)}
-                      className="text-[11px] text-indigo-500 dark:text-indigo-400 hover:text-indigo-600 transition-colors">
-                      Editar
-                    </button>
-                    <button onClick={() => { const st = supplierStats(selected); handleDelete(selected.id, selected.name, st.count > 0) }}
-                      className="text-[11px] text-red-400 hover:text-red-500 transition-colors">
-                      Eliminar
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  {[
-                    ['Contacto',  selected.contact],
-                    ['Teléfono',  selected.phone],
-                    ['Email',     selected.email],
-                    ['RUT',       selected.rut],
-                    ['Notas',     selected.notes],
-                  ].filter(([, v]) => v).map(([label, val]) => (
-                    <div key={label} className="flex items-start justify-between gap-4">
-                      <span className="text-[11px] text-gray-400 dark:text-white/30 shrink-0">{label}</span>
-                      <span className="text-[12px] text-gray-700 dark:text-white/70 text-right">{val}</span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex flex-wrap gap-2 mt-4">
-                  <Button onClick={() => navigate(`/compras?nueva=${encodeURIComponent(selected.name)}`)}>+ Nueva orden</Button>
-                  {[
-                    whatsappNumber(selected.phone) && ['WhatsApp', `https://wa.me/${whatsappNumber(selected.phone)}`],
-                    selected.phone && ['Llamar', `tel:${selected.phone.replace(/[^\d+]/g, '')}`],
-                    selected.email && ['Correo', `mailto:${selected.email}`],
-                  ].filter(Boolean).map(([label, href]) => (
-                    <a key={label} href={href} {...(label === 'WhatsApp' ? { target: '_blank', rel: 'noreferrer' } : {})}
-                      className="px-3 py-2 rounded-xl text-[12px] font-medium bg-black/[0.04] dark:bg-white/[0.06]
-                        text-gray-700 dark:text-white/70 border border-black/[0.08] dark:border-white/[0.08]">
-                      {label}
-                    </a>
-                  ))}
-                </div>
-
-                {/* Stats */}
-                {(() => {
-                  const stats = supplierStats(selected)
-                  return stats.count > 0 ? (
-                    <div className="grid grid-cols-3 gap-2 mt-4 pt-4
-                      border-t border-black/[0.07] dark:border-white/[0.07]">
-                      {[
-                        ['Compras',    stats.count],
-                        ['Total',      fmt(stats.total)],
-                        ['Pendientes', stats.pending],
-                      ].map(([label, val]) => (
-                        <div key={label} className="bg-black/[0.03] dark:bg-white/[0.04] rounded-xl p-2 text-center">
-                          <p className="text-[18px] font-semibold text-gray-900 dark:text-white">{val}</p>
-                          <p className="text-[10px] text-gray-400 dark:text-white/30 mt-0.5">{label}</p>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null
-                })()}
-              </Card>
-
-              {/* Purchase history */}
-              {(() => {
-                const stats = supplierStats(selected)
-                return stats.history.length > 0 ? (
-                  <Card>
-                    <div className="flex items-center justify-between mb-3">
-                      <h3 className="text-[13px] font-medium text-gray-900 dark:text-white/80">
-                        Historial de compras
-                      </h3>
-                      <Badge>{plural(stats.history.length, 'orden', 'órdenes')}</Badge>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      {stats.history.slice(0, 20).map((p) => (
-                        <button key={p.id} onClick={() => navigate(`/compras?orden=${p.id}`)}
-                          className="w-full flex items-center justify-between py-2 text-left
-                          hover:bg-black/[0.02] dark:hover:bg-white/[0.03] border-b border-black/[0.05] dark:border-white/[0.05] last:border-none">
-                          <div>
-                            <p className="text-[12px] text-gray-800 dark:text-white/75">
-                              {p.items?.length || 0} producto{p.items?.length !== 1 ? 's' : ''}
-                              {p.notes ? ` · ${p.notes}` : ''}
-                            </p>
-                            <p className="text-[10px] text-gray-400 dark:text-white/25 mt-0.5">
-                              {p.createdAt?.toDate?.().toLocaleDateString('es-CL') || '—'}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-[13px] font-semibold text-gray-900 dark:text-white tabular-nums">
-                              {fmt(p.total || 0)}
-                            </p>
-                            <Badge variant={PURCHASE_STATUS[p.status]?.variant || 'default'}>
-                              {PURCHASE_STATUS[p.status]?.label || p.status}
-                            </Badge>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </Card>
-                ) : (
-                  <Card>
-                    <p className="text-[12px] text-gray-400 dark:text-white/25 text-center py-6">
-                      Sin compras registradas a este proveedor
-                    </p>
-                  </Card>
-                )
-              })()}
-            </>
-          )}
-        </div>
-      </div>
+          </>
+        )}
 
       {/* MODAL — form */}
       {showForm && (
@@ -528,6 +434,6 @@ export default function Suppliers() {
         </div>
       )}
 
-    </div>
+    </Page>
   )
 }

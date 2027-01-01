@@ -29,7 +29,7 @@ export function suggestReorder({ products, sold, days, purchases = [] }) {
 
     const units = Math.max(Math.ceil(perDay * COVER_DAYS), minStock * 2, 1) - available
     if (units <= 0) return []
-    return [{ product: p, units, daysLeft, soldPerWeek: perDay * 7, supplier: supplier.get(p.id) || null }]
+    return [{ product: p, units, daysLeft, soldPerWeek: perDay * 7, incoming: incoming.get(p.id) || 0, supplier: supplier.get(p.id) || null }]
   }).sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity) || b.soldPerWeek - a.soldPerWeek)
 }
 

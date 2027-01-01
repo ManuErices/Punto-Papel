@@ -5,10 +5,13 @@ import { getProducts } from '../firebase/products'
 import { getSuppliers, supplierNames } from '../firebase/suppliers'
 import { getSettings, saveSettings } from '../firebase/settings'
 import { useAuth } from '../context/AuthContext'
-import { Card, Button, Badge, Modal, Notice, Spinner, Stat, Chips, Field, inputCls } from '../components/ui'
+import { Button, Badge, Modal, Notice, Spinner, Chips, Field, inputCls } from '../components/ui'
+import { Page, Panel, Kpi, KpiGrid, DataTable } from '../components/ui/panels'
+import { ColumnChart, BarList } from '../components/charts'
 import { emptyItem, ItemRow, itemFromProduct, orderProblem, toPurchaseItems } from './PurchaseItemRow'
 import { prorateShipping } from '../lib/proration'
-import { fmt, fmtDate, plural } from '../lib/format'
+import { fmt, fmtDate, fmtShort, plural } from '../lib/format'
+import { purchasesByMonth, purchasesBySupplier, lastYearOf } from '../lib/analysis'
 import { matchesSearch } from '../lib/text'
 import { PURCHASE_STATUS, isOpenPurchase, purchasesTotal } from '../lib/purchaseStatus'
 import { DEFAULT_TARGET_MARGIN } from '../lib/pricing'
@@ -151,19 +154,19 @@ export default function Purchases() {
     if (result) setReceived(result.received)
   }
 
+  const months    = purchasesByMonth(purchases)
+  const year      = lastYearOf(purchases)
+  const yearTotal = purchasesTotal(year)
+  const bySupplier = purchasesBySupplier(year)
+  const [lastMonth, thisMonth] = months.slice(-2).map((m) => m.values[0])
+
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-start justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-white">Compras</h1>
-          <p className="text-xs text-gray-400 dark:text-white/30 mt-0.5">{plural(purchases.length, 'orden registrada', 'órdenes registradas')}</p>
-        </div>
-        <div className="flex gap-2 flex-wrap">
-          <Button onClick={() => setShowReorder(true)} variant="secondary">Pedido sugerido</Button>
-          <Button onClick={() => setShowImport(true)} variant="secondary">Importar PDF</Button>
-          <Button onClick={() => setOrder(emptyOrder())}>+ Nueva orden</Button>
-        </div>
-      </div>
+    <Page title="Compras" subtitle={plural(purchases.length, 'orden registrada', 'órdenes registradas')}
+      actions={<>
+        <Button onClick={() => setShowReorder(true)} variant="secondary">Pedido sugerido</Button>
+        <Button onClick={() => setShowImport(true)} variant="secondary">Importar PDF</Button>
+        <Button onClick={() => setOrder(emptyOrder())}>+ Nueva orden</Button>
+      </>}>
 
       {received && (
         <Notice variant="ok" className="flex items-center justify-between gap-3 flex-wrap">
@@ -179,73 +182,68 @@ export default function Purchases() {
         </Notice>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <Stat label="Total comprado" value={fmt(purchasesTotal(purchases))} hint="sin canceladas" gradient="linear-gradient(135deg,#1e1b4b,#312e81)" />
-        <Stat label="Por recibir" value={open.length} hint={open.length > 0 ? fmt(purchasesTotal(open)) : ''} gradient="linear-gradient(135deg,#451a03,#78350f)" />
-        <Stat label="Recibidas" value={purchases.filter((p) => p.status === 'recibido').length} gradient="linear-gradient(135deg,#064e3b,#065f46)" />
-      </div>
+      <KpiGrid>
+        <Kpi label="Comprado este mes" value={fmt(thisMonth)} hint={`mes pasado completo: ${fmt(lastMonth)}`} />
+        <Kpi label="Últimos 12 meses" value={fmt(yearTotal)} hint="sin canceladas" />
+        <Kpi label="Por recibir" value={open.length} hint={open.length > 0 ? `${fmt(purchasesTotal(open))} en pedidos` : 'nada pendiente'}
+          onClick={open.length > 0 ? () => setParam('estado', 'abiertas') : undefined} />
+        <Kpi label="Proveedor principal" value={bySupplier[0]?.label || '—'} hint={bySupplier[0] ? `${Math.round((bySupplier[0].value / yearTotal) * 100)}% de lo comprado en 12 meses` : ''} />
+      </KpiGrid>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar proveedor, producto o nota..."
-          className={`${inputCls} h-10 w-full sm:w-72`} />
-        <Chips value={status} onChange={(k) => setParam('estado', k === 'todas' ? '' : k)} options={[
-          { key: 'todas', label: 'Todas' }, { key: 'abiertas', label: `Por recibir (${open.length})` },
-          { key: 'recibido', label: 'Recibidas' }, { key: 'cancelado', label: 'Canceladas' },
-        ]} />
-        <label className="sm:ml-auto flex items-center gap-2 text-[12px] text-gray-500 dark:text-white/40">
-          Margen para sugerir precios
-          <input type="number" min="0" max="95" key={targetMargin} defaultValue={targetMargin}
-            onBlur={(e) => Number(e.target.value) !== targetMargin && saveMargin(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} className={`${inputCls} w-16 text-center`} />%
-        </label>
-      </div>
-
-      <Card className="overflow-hidden p-0">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
-            <thead>
-              <tr className="border-b border-black/[0.07] dark:border-white/[0.07]">
-                {['Proveedor', 'Productos', 'Total', 'Estado', 'Fecha', ''].map((h) => (
-                  <th key={h} className="text-left text-[11px] uppercase tracking-wide text-gray-400 dark:text-white/30 px-4 py-3 font-medium">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 && (
-                <tr><td colSpan={6} className="text-center text-sm text-gray-400 dark:text-white/25 py-12">
-                  {purchases.length === 0 ? 'Sin órdenes. Crea la primera.' : 'Ninguna orden coincide con la búsqueda'}
-                </td></tr>
-              )}
-              {filtered.map((p) => {
-                const newItems = p.items?.filter((i) => i.isNew)?.length || 0
-                return (
-                  <tr key={p.id} onClick={() => setParam('orden', p.id)}
-                    className="border-b border-black/[0.04] dark:border-white/[0.04] hover:bg-black/[0.02] dark:hover:bg-white/[0.02] cursor-pointer">
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-[13px] text-gray-900 dark:text-white">{p.supplier}</p>
-                      {p.notes && <p className="text-[11px] text-gray-400 dark:text-white/30 mt-0.5 truncate max-w-[200px]">{p.notes}</p>}
-                    </td>
-                    <td className="px-4 py-3 text-[12px] text-gray-500 dark:text-white/45">
-                      {p.items?.length || 0}{newItems > 0 && ` (${plural(newItems, 'nuevo')})`}
-                    </td>
-                    <td className="px-4 py-3 text-[13px] font-medium text-gray-900 dark:text-white tabular-nums">{fmt(p.total || 0)}</td>
-                    <td className="px-4 py-3">
-                      <Badge variant={PURCHASE_STATUS[p.status]?.variant || 'default'}>{PURCHASE_STATUS[p.status]?.label || p.status}</Badge>
-                    </td>
-                    <td className="px-4 py-3 text-[12px] text-gray-400 dark:text-white/30">{fmtDate(p.createdAt)}</td>
-                    <td className="px-4 py-3">
-                      {isOpenPurchase(p) && p.items?.length > 0 && (
-                        <button onClick={(e) => { e.stopPropagation(); setReceiving(p) }}
-                          className="text-[11px] font-medium text-indigo-500 dark:text-indigo-400 hover:text-indigo-600">Recibir</button>
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+      {year.length > 0 && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <Panel title="Compras por mes" subtitle="Últimos 12 meses" className="lg:col-span-2">
+            <ColumnChart label="Compras por mes" format={fmt} formatAxis={fmtShort} points={months} series={[{ name: 'Comprado', color: 'var(--chart-1)' }]} />
+          </Panel>
+          <Panel title="A quién le compras más" subtitle="Toca uno para ver sus órdenes">
+            <BarList format={fmt} onPick={(x) => setSearch(x.label)} items={bySupplier.slice(0, 5).map((x) => ({ ...x, detail: `${Math.round((x.value / yearTotal) * 100)}%` }))} />
+          </Panel>
         </div>
-      </Card>
+      )}
+
+      <Panel flush title="Órdenes"
+        action={
+          <label className="flex items-center gap-2 text-[12px] text-gray-500 dark:text-white/50">
+            Margen para sugerir precios
+            <input type="number" min="0" max="95" key={targetMargin} defaultValue={targetMargin}
+              onBlur={(e) => Number(e.target.value) !== targetMargin && saveMargin(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} className={`${inputCls} w-16 text-center`} />%
+          </label>
+        }>
+        <div className="flex flex-wrap items-center gap-2 px-4 md:px-5 pb-4">
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar proveedor, producto o nota..." aria-label="Buscar"
+            className={`${inputCls} w-full sm:w-72`} />
+          <Chips value={status} onChange={(k) => setParam('estado', k === 'todas' ? '' : k)} options={[
+            { key: 'todas', label: 'Todas' }, { key: 'abiertas', label: `Por recibir (${open.length})` },
+            { key: 'recibido', label: 'Recibidas' }, { key: 'cancelado', label: 'Canceladas' },
+          ]} />
+          {(search || status !== 'todas') && (
+            <span className="text-[12px] text-gray-500 dark:text-white/50">{plural(filtered.length, 'orden', 'órdenes')} · {fmt(purchasesTotal(filtered))}</span>
+          )}
+        </div>
+        <DataTable key={status} rows={filtered} onRow={(p) => setParam('orden', p.id)} initialSort={{ key: 'date', desc: true }}
+          empty={purchases.length === 0 ? 'Sin órdenes. Crea la primera.' : 'Ninguna orden coincide con la búsqueda'} columns={[
+            { key: 'supplier', label: 'Proveedor', sort: (p) => p.supplier || '', render: (p) => (
+              <div className="max-w-[130px] sm:max-w-[240px]">
+                <p className="font-medium text-gray-900 dark:text-white truncate">{p.supplier}</p>
+                <p className="sm:hidden text-[11px] text-gray-500 dark:text-white/50">{fmtDate(p.createdAt)}</p>
+                {p.notes && <p className="text-[11px] text-gray-500 dark:text-white/50 truncate" title={p.notes}>{p.notes}</p>}
+              </div>
+            ) },
+            { key: 'date', label: 'Fecha', wide: true, sort: (p) => p.createdAt?.toMillis?.() || null, render: (p) => <span className="whitespace-nowrap">{fmtDate(p.createdAt)}</span> },
+            { key: 'items', label: 'Productos', num: true, wide: true, sort: (p) => p.items?.length || 0, render: (p) => {
+              const isNew = p.items?.filter((i) => i.isNew)?.length || 0
+              return `${p.items?.length || 0}${isNew > 0 ? ` (${plural(isNew, 'nuevo')})` : ''}`
+            } },
+            { key: 'total', label: 'Total', num: true, sort: (p) => p.total || 0, render: (p) => <span className="font-medium text-gray-900 dark:text-white">{fmt(p.total || 0)}</span> },
+            { key: 'status', label: 'Estado', sort: (p) => PURCHASE_STATUS[p.status]?.label || p.status, render: (p) => (
+              <Badge variant={PURCHASE_STATUS[p.status]?.variant || 'default'}>{PURCHASE_STATUS[p.status]?.label || p.status}</Badge>
+            ) },
+            { key: 'receive', label: '', wide: true, render: (p) => isOpenPurchase(p) && p.items?.length > 0 && (
+              <button onClick={(e) => { e.stopPropagation(); setReceiving(p) }} className="text-[12px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline">Recibir</button>
+            ) },
+          ]} />
+      </Panel>
 
       {order && (
         <OrderForm initial={order} products={products} supplierOptions={supplierOptions} targetMargin={targetMargin}
@@ -284,6 +282,6 @@ export default function Purchases() {
       )}
 
       {labels && <BarcodeLabelsModal products={products} initialQty={labels} onClose={async () => { setLabels(null); await load() }} />}
-    </div>
+    </Page>
   )
 }
