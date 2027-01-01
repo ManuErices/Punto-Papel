@@ -2,6 +2,7 @@
 // ventas, compras o movimientos ya cargados y devuelven datos para dibujar.
 import { saleLines, marginPct, change } from './reportStats'
 import { fmt, plural } from './format'
+import { normalize } from './text'
 import { LOW_MARGIN } from './pricing'
 
 const DAY = 86400000
@@ -253,8 +254,13 @@ export const lastYearOf = (purchases, now = new Date()) => {
 
 export function purchasesBySupplier(purchases) {
   const map = new Map()
-  for (const p of purchases) if (counts(p)) map.set(p.supplier || 'Otro', (map.get(p.supplier || 'Otro') || 0) + (p.total || 0))
-  return [...map].map(([key, value]) => ({ key, label: key, value })).filter((s) => s.value > 0).sort((a, b) => b.value - a.value)
+  for (const p of purchases) {
+    if (!counts(p)) continue
+    const key = normalize(p.supplier || 'Otro') // "Comcr" y "comcr" son el mismo
+    const cur = map.get(key) || { key, label: p.supplier || 'Otro', value: 0 }
+    map.set(key, { ...cur, value: cur.value + (p.total || 0) })
+  }
+  return [...map.values()].filter((s) => s.value > 0).sort((a, b) => b.value - a.value)
 }
 
 // Qué se le compra a un proveedor y cómo cambió el costo por unidad entre las

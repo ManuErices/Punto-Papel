@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { getSuppliers, addSupplier, updateSupplier, deleteSupplier, purchaseBelongsTo } from '../firebase/suppliers'
+import { getSuppliers, addSupplier, updateSupplier, deleteSupplier, registerSupplier } from '../firebase/suppliers'
 import { getPurchases } from '../firebase/purchases'
 import { Button, Badge, Notice, Spinner, inputCls } from '../components/ui'
 import { Page, Panel, Kpi, KpiGrid, Delta, Row, Segmented, DataTable, LinkButton } from '../components/ui/panels'
@@ -8,6 +8,7 @@ import { ColumnChart } from '../components/charts'
 import { fmt, fmtDate, fmtShort, fmtNum, plural } from '../lib/format'
 import { matchesSearch, normalize } from '../lib/text'
 import { purchasesByMonth, purchasesBySupplier, lastYearOf, supplierProducts } from '../lib/analysis'
+import { linkSuppliers, findSupplier } from '../lib/supplierLinks'
 import { PURCHASE_STATUS, isOpenPurchase, purchasesTotal } from '../lib/purchaseStatus'
 
 const CATEGORIES = [
@@ -74,10 +75,11 @@ function SupplierDetail({ supplier: s, navigate, onBack, onEdit, onDelete }) {
             </div>
           </div>
           <div className="flex items-center gap-3 shrink-0">
-            <LinkButton onClick={onEdit}>Editar</LinkButton>
-            <button onClick={onDelete} className="text-[12px] font-medium text-red-600 dark:text-red-400 hover:underline">Eliminar</button>
+            <LinkButton onClick={onEdit}>{s.unregistered ? 'Completar ficha' : 'Editar'}</LinkButton>
+            {!s.unregistered && <button onClick={onDelete} className="text-[12px] font-medium text-red-600 dark:text-red-400 hover:underline">Eliminar</button>}
           </div>
         </div>
+        {s.unregistered && <Notice className="mb-4">Lo agregamos desde tus compras. Completa su ficha para guardar teléfono, correo y notas.</Notice>}
         {data.length > 0 && (
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 mb-4">
             {data.map(([label, val]) => (
@@ -138,14 +140,13 @@ export default function Suppliers() {
   const [search, setSearch]           = useState('')
   const [order, setOrder]             = useState('total') // total | last | name
   const [showForm, setShowForm]       = useState(false)
-  const [editing, setEditing]         = useState(null)
+  const [editing, setEditing]         = useState(null) // el proveedor de la lista
   const [form, setForm]               = useState(EMPTY)
   const [saving, setSaving]           = useState(false)
   const [loading, setLoading]         = useState(true)
   const [loadError, setLoadError]     = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState(null)
 
-  const selected    = suppliers.find((s) => s.id === params.get('id')) || null
   const setSelected = (s) => setParams(s ? { id: s.id } : {}, { replace: true })
 
   const load = async () => {
@@ -163,19 +164,11 @@ export default function Suppliers() {
 
   useEffect(() => { load() }, [])
 
-  const rows = suppliers.map((s) => {
-    const history = purchases.filter((p) => purchaseBelongsTo(p, s))
-    return {
-      ...s, history, count: history.length,
-      total:   purchasesTotal(history),
-      pending: history.filter(isOpenPurchase).length,
-      last:    history[0]?.createdAt?.toMillis?.() || 0,
-    }
-  })
+  const rows = linkSuppliers(suppliers, purchases)
   const filtered = rows.filter((s) => matchesSearch(search, s.name, s.category, s.contact, s.rut))
     .sort((a, b) => (order === 'name' ? 0 : b[order] - a[order]) || a.name.localeCompare(b.name, 'es'))
   const maxTotal = Math.max(1, ...rows.map((s) => s.total))
-  const detail   = rows.find((s) => s.id === params.get('id'))
+  const detail   = findSupplier(rows, params.get('id'))
 
   const year      = lastYearOf(purchases)
   const yearTotal = purchasesTotal(year)
@@ -193,19 +186,20 @@ export default function Suppliers() {
       name: s.name, contact: s.contact || '', phone: s.phone || '',
       email: s.email || '', category: s.category || '', notes: s.notes || '',
     })
-    setEditing(s.id); setFormError(''); setShowForm(true)
+    setEditing(s); setFormError(''); setShowForm(true)
   }
 
   const handleSave = async () => {
     const data = { ...form, name: form.name.trim() }
     if (!data.name) return
-    if (suppliers.some((s) => s.id !== editing && normalize(s.name) === normalize(data.name))) {
+    if (suppliers.some((s) => s.id !== editing?.id && normalize(s.name) === normalize(data.name))) {
       setFormError('Ya existe un proveedor con ese nombre')
       return
     }
     setSaving(true); setFormError('')
     try {
-      if (editing) await updateSupplier(editing, data, suppliers.find((s) => s.id === editing)?.name)
+      if (editing?.unregistered) setSelected({ id: await registerSupplier(data, editing.history) })
+      else if (editing) await updateSupplier(editing.id, data, editing.name, editing.history)
       else await addSupplier(data)
       setShowForm(false); setEditing(null)
       await load()
@@ -221,13 +215,13 @@ export default function Suppliers() {
   const confirmDelete = async () => {
     if (!deleteConfirm) return
     await deleteSupplier(deleteConfirm.id)
-    if (selected?.id === deleteConfirm.id) setSelected(null)
+    if (detail?.id === deleteConfirm.id) setSelected(null)
     setDeleteConfirm(null)
     await load()
   }
 
   return (
-    <Page title="Proveedores" subtitle={plural(suppliers.length, 'proveedor registrado', 'proveedores registrados')}
+    <Page title="Proveedores" subtitle={plural(rows.length, 'proveedor', 'proveedores')}
       actions={<Button onClick={openNew}>+ Nuevo proveedor</Button>}>
 
       {loadError ? <Notice variant="error">No se pudieron cargar los proveedores. Revisa la conexión y recarga la página.</Notice>
@@ -250,7 +244,7 @@ export default function Suppliers() {
                     options={[{ key: 'total', label: 'Más comprado' }, { key: 'last', label: 'Reciente' }, { key: 'name', label: 'A-Z' }]} />
                 </div>
                 {filtered.length === 0 && (
-                  <p className="text-[13px] text-gray-500 dark:text-white/50 text-center py-10">{search ? 'Sin resultados' : 'No hay proveedores. Crea el primero.'}</p>
+                  <p className="text-[13px] text-gray-500 dark:text-white/50 text-center py-10">{search ? 'Sin resultados' : 'Aún no hay proveedores. Aparecen solos al registrar una compra, o crea el primero.'}</p>
                 )}
                 <div className="lg:max-h-[720px] overflow-y-auto">
                   {filtered.map((s) => (
@@ -267,7 +261,7 @@ export default function Suppliers() {
                           <div className="h-full rounded-r" style={{ width: `${(Math.max(0, s.total) / maxTotal) * 100}%`, background: 'var(--chart-1)' }} />
                         </div>
                         <div className="flex items-center justify-between gap-2 text-[11px] text-gray-500 dark:text-white/50">
-                          <span className="truncate">{[s.category, s.last ? `última compra ${new Date(s.last).toLocaleDateString('es-CL')}` : 'sin compras'].filter(Boolean).join(' · ')}</span>
+                          <span className="truncate">{[s.unregistered ? 'sin ficha' : s.category, s.last ? `última compra ${new Date(s.last).toLocaleDateString('es-CL')}` : 'sin compras'].filter(Boolean).join(' · ')}</span>
                           {s.pending > 0 && <span className="shrink-0 whitespace-nowrap"><Badge variant="low">{plural(s.pending, 'pendiente')}</Badge></span>}
                         </div>
                       </div>
@@ -291,7 +285,7 @@ export default function Suppliers() {
             border border-black/[0.08] dark:border-white/[0.1] p-6">
 
             <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-5">
-              {editing ? 'Editar proveedor' : 'Nuevo proveedor'}
+              {!editing ? 'Nuevo proveedor' : editing.unregistered ? 'Completar ficha' : 'Editar proveedor'}
             </h2>
 
             <div className="flex flex-col gap-3">
@@ -411,7 +405,7 @@ export default function Suppliers() {
                 </p>
                 {deleteConfirm.hasOrders && (
                   <p className="text-[11px] text-amber-500 dark:text-amber-400 mt-2 bg-amber-500/10 rounded-lg px-2 py-1.5">
-                    ⚠ Este proveedor tiene compras asociadas. El historial se mantendrá pero quedará sin proveedor vinculado.
+                    ⚠ Se borran sus datos de contacto y notas. Como tiene compras, seguirá en la lista con su historial.
                   </p>
                 )}
               </div>

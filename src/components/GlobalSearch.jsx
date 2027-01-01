@@ -78,7 +78,7 @@ export default function GlobalSearch({ isOpen, close, term, setTerm, results, lo
             onSelect={openProduct}
             render={(p) => ({ name: p.name, detail: `${p.category || 'Sin categoría'} · Stock: ${p.stock}${isLowStock(p) ? ' (bajo)' : ''}`, amount: p.price || 0 })} />
           <Section title="Proveedores" items={results.suppliers} letter="S" color="bg-sky-500/10 text-sky-600 dark:text-sky-400"
-            onSelect={(s) => go(`/proveedores?id=${s.id}`)}
+            onSelect={(s) => go(`/proveedores?id=${encodeURIComponent(s.id)}`)}
             render={(s) => ({ name: s.name, detail: [s.contact, s.phone].filter(Boolean).join(' · ') || s.category || '—' })} />
           <Section title="Ventas recientes" items={results.sales} letter="V" color="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
             onSelect={(s) => go(`/tesoreria?venta=${s.id}`)}

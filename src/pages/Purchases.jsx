@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { createPurchase, getPurchases } from '../firebase/purchases'
 import { getProducts } from '../firebase/products'
 import { getSuppliers, supplierNames } from '../firebase/suppliers'
@@ -12,6 +12,7 @@ import { emptyItem, ItemRow, itemFromProduct, orderProblem, toPurchaseItems } fr
 import { prorateShipping } from '../lib/proration'
 import { fmt, fmtDate, fmtShort, plural } from '../lib/format'
 import { purchasesByMonth, purchasesBySupplier, lastYearOf } from '../lib/analysis'
+import { linkSuppliers, supplierPath } from '../lib/supplierLinks'
 import { matchesSearch } from '../lib/text'
 import { PURCHASE_STATUS, isOpenPurchase, purchasesTotal } from '../lib/purchaseStatus'
 import { DEFAULT_TARGET_MARGIN } from '../lib/pricing'
@@ -97,6 +98,7 @@ function OrderForm({ initial, products, supplierOptions, targetMargin, userId, o
 
 export default function Purchases() {
   const { user }                      = useAuth()
+  const navigate                      = useNavigate()
   // ?orden=ID abre una compra; ?nueva=Proveedor crea una; ?sugerido=1; ?estado=
   const [params, setParams]           = useSearchParams()
   const [data, setData]               = useState(null) // { purchases, products, suppliers }
@@ -134,7 +136,7 @@ export default function Purchases() {
   if (!data) return <Spinner className="h-64" />
 
   const { purchases, products } = data
-  const supplierOptions = supplierNames(data.suppliers)
+  const supplierOptions = supplierNames(linkSuppliers(data.suppliers, purchases))
   const status   = params.get('estado') || 'todas'
   const open     = purchases.filter(isOpenPurchase)
   const detail   = purchases.find((p) => p.id === params.get('orden'))
@@ -195,8 +197,8 @@ export default function Purchases() {
           <Panel title="Compras por mes" subtitle="Últimos 12 meses" className="lg:col-span-2">
             <ColumnChart label="Compras por mes" format={fmt} formatAxis={fmtShort} points={months} series={[{ name: 'Comprado', color: 'var(--chart-1)' }]} />
           </Panel>
-          <Panel title="A quién le compras más" subtitle="Toca uno para ver sus órdenes">
-            <BarList format={fmt} onPick={(x) => setSearch(x.label)} items={bySupplier.slice(0, 5).map((x) => ({ ...x, detail: `${Math.round((x.value / yearTotal) * 100)}%` }))} />
+          <Panel title="A quién le compras más" subtitle="Toca uno para ver su ficha y sus compras">
+            <BarList format={fmt} onPick={(x) => navigate(supplierPath(x.label))} items={bySupplier.slice(0, 5).map((x) => ({ ...x, detail: `${Math.round((x.value / yearTotal) * 100)}%` }))} />
           </Panel>
         </div>
       )}
@@ -271,6 +273,7 @@ export default function Purchases() {
 
       {detail && (
         <PurchaseDetailModal key={detail.id} purchase={detail} supplierOptions={supplierOptions}
+          onSupplier={() => navigate(supplierPath(detail.supplier))}
           onReceive={(p) => { setParam('orden', ''); setReceiving(p) }}
           onClose={() => setParam('orden', '')}
           onSaved={async (opts) => {

@@ -12,7 +12,7 @@ const toDateInput = (ts) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
-export default function PurchaseDetailModal({ purchase, supplierOptions, onReceive, onClose, onSaved }) {
+export default function PurchaseDetailModal({ purchase, supplierOptions, onSupplier, onReceive, onClose, onSaved }) {
   const [supplier, setSupplier]         = useState(purchase.supplier || '')
   const [notes, setNotes]               = useState(purchase.notes || '')
   const [shippingCost, setShippingCost] = useState(String(purchase.shippingCost || 0))
@@ -95,6 +95,9 @@ export default function PurchaseDetailModal({ purchase, supplierOptions, onRecei
               <span className="text-[12px] text-gray-400 dark:text-white/30">
                 {items.length} producto{items.length !== 1 ? 's' : ''}
               </span>
+              {purchase.supplier && purchase.supplier !== 'Otro' && (
+                <button onClick={onSupplier} className="text-[12px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline">Ver proveedor →</button>
+              )}
               {purchase.parsedWithAI && (
                 <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-500 dark:text-indigo-400">
                   leído con IA
