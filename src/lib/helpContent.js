@@ -11,7 +11,7 @@ export const HELP_CONTENT = {
         'Ticket promedio — cuánto gasta cada cliente en promedio',
       ] },
       { heading: 'La meta del día', text: 'La fija un administrador y se ve en todos los equipos.' },
-      { heading: 'El gráfico semanal', text: 'Compara los últimos 7 días con los 7 anteriores.' },
+      { heading: 'El gráfico semanal', text: 'Compara los últimos 7 días con los 7 anteriores. Pasa el mouse o toca una barra para ver el monto.' },
     ],
   },
   '/pos': {
@@ -77,6 +77,7 @@ export const HELP_CONTENT = {
         '3. Si falta algo, elige si llegará después o si se cierra la orden así',
         '4. Presiona "Confirmar recepción": se suma el stock y puedes imprimir las etiquetas',
       ] },
+      { heading: 'Los gráficos', text: 'Cuánto compraste cada mes y a quién. Toca un proveedor para ver solo sus órdenes.' },
       { heading: 'Cancelar una orden', text: 'Abre la orden y presiona "Cancelar orden". Solo se puede si aún no llega nada.' },
       { heading: 'Margen para sugerir precios', text: 'Con ese porcentaje la app calcula los precios de venta sugeridos.' },
     ],
@@ -91,7 +92,7 @@ export const HELP_CONTENT = {
         'También se crean solos al usarlos en una compra o al importar del SII.',
       ] },
       { heading: 'Contactar y pedir', text: 'Desde la ficha puedes escribir por WhatsApp, llamar, enviar un correo o crear una orden.' },
-      { heading: 'Historial', text: 'Muestra las compras hechas. Tócalas para abrirlas. Si cambias el nombre del proveedor, el historial se conserva.' },
+      { heading: 'Historial', text: 'Muestra qué le compras, si sus precios subieron o bajaron entre las dos últimas compras, y las órdenes. Toca una orden para abrirla. Si cambias el nombre del proveedor, el historial se conserva.' },
     ],
   },
   '/tesoreria': {
@@ -105,6 +106,7 @@ export const HELP_CONTENT = {
         '4. Presiona "Registrar". Las ventas se anotan solas',
       ] },
       { heading: 'Saldo por medio de pago', text: 'Separa efectivo, débito, crédito y transferencia. Solo el efectivo está en el cajón.' },
+      { heading: 'Buscar y exportar', text: 'Busca un movimiento por concepto o una venta por producto o número, y descarga los movimientos para Excel. Con 7 días o más aparece el gráfico de entradas y salidas.' },
       { heading: 'Cerrar la caja', text: 'Cuenta los billetes y monedas: la app suma y te dice si cuadra, sobra o falta. Si ya se cerró hoy, te avisa.' },
       { heading: 'Anular una venta', text: 'En la pestaña "Ventas", ábrela y presiona anular. Devuelve el stock y la venta queda tachada en la lista.' },
     ],
@@ -112,7 +114,16 @@ export const HELP_CONTENT = {
   '/reportes': {
     title: 'Reportes — Cómo va el negocio',
     sections: [
-      { heading: 'El período', text: 'Elige Hoy, 7 días, 30 días, Este mes o un rango. Las flechas comparan con el período anterior equivalente.' },
+      { heading: 'El período', text: 'Elige desde Hoy hasta Este año, o tus propias fechas. Las flechas comparan con el período anterior equivalente: el mes pasado con el mes previo, este año con los mismos días del año pasado.' },
+      { heading: 'Resumen', text: 'Cómo van las ventas contra el período anterior y lo más importante en palabras. Toca una categoría para ver sus productos.' },
+      { heading: 'Productos', items: [
+        'Toca un encabezado para ordenar por ventas, ganancia, margen o cambio',
+        'Clase A: los que hacen el 80% de tu venta, no pueden faltar. Clase B: el 15% siguiente. Clase C: el 5% final',
+        'Se llevan juntos: productos que los clientes compran en la misma venta. Sirve para armar packs',
+      ] },
+      { heading: 'Días y horas', text: 'Cuánto se vende en promedio cada día y hora. Más intenso es más venta. Usa 30 o 90 días para que sea confiable.' },
+      { heading: 'Inventario', text: 'Cuánta plata tienes en mercadería, qué reponer y qué no se está vendiendo.' },
+      { heading: 'Cuánto queda', text: 'La ganancia de las ventas menos los gastos anotados en Tesorería. Es una estimación: depende de que anotes arriendo, sueldos y cuentas.' },
       { heading: 'Ganancia sin IVA', text: 'Lo vendido menos el costo que tenía cada producto al venderse, sin IVA. No descuenta arriendo, sueldos ni otros gastos. Lo que no tiene costo cuenta completo como ganancia, y se avisa.' },
       { heading: 'Reposición sugerida', text: 'Qué pedir según la velocidad de venta y lo que ya viene en camino.' },
       { heading: 'Sin movimiento', text: 'Productos con stock que no se vendieron en el período, partiendo por donde hay más plata detenida.' },

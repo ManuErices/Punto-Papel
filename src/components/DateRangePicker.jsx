@@ -8,6 +8,16 @@ const PRESETS = [
   { key: 'custom', label: 'Personalizado' },
 ]
 
+// Períodos más largos, para analizar
+export const LONG_PRESETS = [
+  ...PRESETS.slice(0, 3),
+  { key: '90d',       label: '90 días' },
+  { key: 'month',     label: 'Este mes' },
+  { key: 'lastMonth', label: 'Mes pasado' },
+  { key: 'year',      label: 'Este año' },
+  { key: 'custom',    label: 'Elegir fechas' },
+]
+
 function toInputDate(date) {
   // Fecha local: toISOString usa UTC y en Chile, de noche, daba el día siguiente
   const pad = (n) => String(n).padStart(2, '0')
@@ -28,6 +38,12 @@ export function useDateRange(defaultKey = '7d') {
     if (preset === '7d')     { from.setDate(from.getDate() - 6); from.setHours(0,0,0,0); return { from, to } }
     if (preset === '30d')    { from.setDate(from.getDate() - 29); from.setHours(0,0,0,0); return { from, to } }
     if (preset === 'month')  { from.setDate(1); from.setHours(0,0,0,0); return { from, to } }
+    if (preset === '90d')    { from.setDate(from.getDate() - 89); from.setHours(0,0,0,0); return { from, to } }
+    if (preset === 'year')   { from.setMonth(0, 1); from.setHours(0,0,0,0); return { from, to } }
+    if (preset === 'lastMonth') {
+      const y = from.getFullYear(), m = from.getMonth()
+      return { from: new Date(y, m - 1, 1), to: new Date(new Date(y, m, 1).getTime() - 1) }
+    }
     if (preset === 'custom') {
       const f = new Date(customFrom + 'T00:00:00'); f.setHours(0,0,0,0)
       const t = new Date(customTo   + 'T00:00:00'); t.setHours(23,59,59,999)
@@ -39,7 +55,7 @@ export function useDateRange(defaultKey = '7d') {
   return { preset, setPreset, customFrom, setCustomFrom, customTo, setCustomTo, getRange }
 }
 
-export default function DateRangePicker({ preset, setPreset, customFrom, setCustomFrom, customTo, setCustomTo, onApply }) {
+export default function DateRangePicker({ preset, setPreset, customFrom, setCustomFrom, customTo, setCustomTo, onApply, presets = PRESETS }) {
   // Rastrea si las fechas cambiaron desde el último "Aplicar"
   const [dirty, setDirty] = useState(false)
 
@@ -48,11 +64,11 @@ export default function DateRangePicker({ preset, setPreset, customFrom, setCust
   const handleApply      = ()  => { setDirty(false);  onApply() }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.05] border border-black/[0.07] dark:border-white/[0.07]">
-        {PRESETS.map((p) => (
+    <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+      <div className="flex items-center gap-0.5 p-0.5 max-w-full overflow-x-auto scrollbar-hidden rounded-xl bg-black/[0.04] dark:bg-white/[0.05] border border-black/[0.07] dark:border-white/[0.07]">
+        {presets.map((p) => (
           <button key={p.key} onClick={() => { setPreset(p.key); setDirty(false) }}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition-all ${preset === p.key ? 'text-white' : 'text-gray-500 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/60'}`}
+            className={`px-3 py-1.5 rounded-lg text-[12px] font-medium whitespace-nowrap transition-all ${preset === p.key ? 'text-white' : 'text-gray-500 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/60'}`}
             style={preset === p.key ? { background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' } : {}}>
             {p.label}
           </button>

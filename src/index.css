@@ -9,6 +9,29 @@
   }
 }
 
+/* Colores de gráficos (src/components/charts.jsx). Comprobados para daltonismo
+   sobre el fondo de las tarjetas, en claro y en oscuro: cambiarlos juntos. */
+:root {
+  --chart-1: #6366f1;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-muted: #c3c6d1;
+  --chart-grid: #ececf1;
+  --chart-ink: #6b7280;
+  --chart-surface: #ffffff;
+}
+.dark {
+  --chart-1: #7376f3;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-muted: #565665;
+  --chart-grid: #26262f;
+  --chart-ink: #9a9aa8;
+  --chart-surface: #14141c;
+}
+
 @layer utilities {
   .gradient-brand {
     background: linear-gradient(135deg, #6366f1, #8b5cf6);

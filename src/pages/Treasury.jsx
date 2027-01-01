@@ -1,11 +1,16 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { getCashflowToday, getCashflowByRange, addCashEntry, createCashClose, getCashCloses, createCashOpen, getTodayCashOpen, localDate } from '../firebase/cashflow'
 import { getAllSalesByRange, getSale, voidSale } from '../firebase/sales'
 import { useAuth } from '../context/AuthContext'
-import { Card, Button, Badge, Notice, Modal, inputCls } from '../components/ui'
+import { Button, Badge, Notice, Modal, Chips, Field, inputCls } from '../components/ui'
+import { Page, Panel, Kpi, KpiGrid, Tabs, LinkButton, DataTable } from '../components/ui/panels'
+import { ColumnChart, BarList } from '../components/charts'
 import CashCloseModal from './CashCloseModal'
-import { fmt } from '../lib/format'
+import { fmt, fmtShort, fmtDate, fmtTime, plural } from '../lib/format'
+import { matchesSearch } from '../lib/text'
+import { downloadCSV } from '../lib/csv'
+import { cashTimeline, UNIT_NAMES } from '../lib/analysis'
 import { PAYMENT_METHODS, paymentLabel, salePayments, entryMethod, balanceByMethod } from '../lib/payments'
 import DateRangePicker, { useDateRange } from '../components/DateRangePicker'
 
@@ -143,6 +148,17 @@ function SaleDetailModal({ sale, onClose, onVoid }) {
   )
 }
 
+function CloseDiff({ value }) {
+  const [label, tone] = value === 0 ? ['Exacto', 'text-emerald-700 dark:text-emerald-400']
+    : value > 0 ? ['Sobra', 'text-blue-600 dark:text-blue-400'] : ['Falta', 'text-amber-700 dark:text-amber-400']
+  return (
+    <span className={`text-right ${tone}`}>
+      <span className="block text-[13px] font-semibold tabular-nums">{value > 0 ? '+' : ''}{fmt(value)}</span>
+      <span className="block text-[11px]">{label}</span>
+    </span>
+  )
+}
+
 function OpenCashForm({ onConfirm, onCancel }) {
   const [amount, setAmount] = useState('')
   const [notes, setNotes]   = useState('')
@@ -229,9 +245,14 @@ export default function Treasury() {
   const [showClose, setShowClose]       = useState(false)
   const [showOpen, setShowOpen]         = useState(false)
   const [cashOpen, setCashOpen]         = useState(null)
-  const [activeTab, setActiveTab]       = useState('movements')
+  const [activeTab, setActiveTab]       = useState(() => (params.get('ver') === 'ventas' ? 'sales' : 'movements'))
+  const [range, setRange]               = useState(null) // el de los datos en pantalla
+  const [search, setSearch]             = useState('')
+  const [flow, setFlow]                 = useState('') // '', 'in', 'out'
 
+  const request = useRef(0)
   const load = async () => {
+    const id = ++request.current // si se cambia de período rápido, vale el último
     const { from, to } = dateRange.getRange()
     try {
       const [e, t, s, c, o] = await Promise.all([
@@ -241,8 +262,9 @@ export default function Treasury() {
         getCashCloses(),
         getTodayCashOpen(),
       ])
+      if (id !== request.current) return
       // Los de $0 son ajustes de stock antiguos: ahora viven en Inventario
-      setEntries(e.filter((x) => x.amount > 0)); setTodayEntries(t); setSales(s); setCloses(c); setCashOpen(o)
+      setEntries(e.filter((x) => x.amount > 0)); setTodayEntries(t); setSales(s); setCloses(c); setCashOpen(o); setRange({ from, to })
       setError('')
     } catch (err) {
       console.error(err)
@@ -254,7 +276,6 @@ export default function Treasury() {
 
   const inflows    = entries.filter((e) => e.type === 'in').reduce((a, e) => a + e.amount, 0)
   const outflows   = entries.filter((e) => e.type === 'out').reduce((a, e) => a + e.amount, 0)
-  const balance    = inflows - outflows
   const isVoid     = (s) => s.status === 'void'
   const salesTotal = sales.filter((s) => !isVoid(s)).reduce((a, s) => a + s.total, 0)
   const voidCount  = sales.filter(isVoid).length
@@ -308,287 +329,184 @@ export default function Treasury() {
     await load()
   }
 
-  const lastClose = closes[0]
   const closedToday = closes.find((c) => c.date === localDate())
+  const lastClose   = closes[0]
+  const isToday     = dateRange.preset === 'today'
+  const line        = range && cashTimeline(entries, range.from, range.to)
+  const expenses    = Object.entries(byExpense).map(([key, value]) => ({ key, label: key, value })).sort((a, b) => b.value - a.value)
+  const expenseSum  = expenses.reduce((a, e) => a + e.value, 0)
+  const shownMoves  = entries.filter((e) => (!flow || e.type === flow) && matchesSearch(search, e.concept, e.category, paymentLabel(entryMethod(e))))
+  const shownSales  = sales.filter((x) => matchesSearch(search, paymentLabel(x.paymentMethod), String(x.receipt || x.id).slice(-6), ...(x.items || []).map((i) => i.name)))
+  const time        = (x) => x.createdAt?.toMillis?.() || 0
+  const when        = (x) => <span className="whitespace-nowrap">{!isToday && `${fmtDate(x.createdAt)} · `}{fmtTime(x.createdAt)}</span>
+
+  const exportMoves = () => downloadCSV('movimientos_caja.csv', [
+    ['Fecha', 'Hora', 'Tipo', 'Concepto', 'Categoría', 'Medio de pago', 'Monto'],
+    ...shownMoves.map((e) => [fmtDate(e.createdAt), fmtTime(e.createdAt), e.type === 'in' ? 'Ingreso' : 'Egreso', e.concept, e.category || '', paymentLabel(entryMethod(e)), e.type === 'in' ? e.amount : -e.amount]),
+  ])
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-start justify-between flex-wrap gap-3">
-        <h1 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-white">Tesorería</h1>
-        <div className="flex items-center gap-2 flex-wrap">
-          <DateRangePicker
-            preset={dateRange.preset} setPreset={dateRange.setPreset}
-            customFrom={dateRange.customFrom} setCustomFrom={dateRange.setCustomFrom}
-            customTo={dateRange.customTo} setCustomTo={dateRange.setCustomTo}
-            onApply={load}
-          />
-          {!cashOpen && dateRange.preset === 'today' && (
-            <Button onClick={() => setShowOpen(true)}>
-              Apertura de caja
-            </Button>
-          )}
-          <Button onClick={() => setShowClose(true)} variant="secondary">
-            Cierre de caja
-          </Button>
-        </div>
-      </div>
+    <Page title="Tesorería" subtitle="El dinero que entra, el que sale y el que debería estar en el cajón"
+      actions={<>
+        <DateRangePicker
+          preset={dateRange.preset} setPreset={dateRange.setPreset}
+          customFrom={dateRange.customFrom} setCustomFrom={dateRange.setCustomFrom}
+          customTo={dateRange.customTo} setCustomTo={dateRange.setCustomTo}
+          onApply={load}
+        />
+        {!cashOpen && isToday && <Button onClick={() => setShowOpen(true)}>Apertura de caja</Button>}
+        <Button onClick={() => setShowClose(true)} variant="secondary">Cierre de caja</Button>
+      </>}>
 
       {error && <Notice variant="error">{error}</Notice>}
-
-      {/* Banner apertura de caja */}
-      {dateRange.preset === 'today' && cashOpen && (
-        <div className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-emerald-500/[0.08] border border-emerald-500/20">
-          <div className="w-2 h-2 rounded-full bg-emerald-500" />
-          <p className="text-[12px] text-emerald-600 dark:text-emerald-400">
-            Apertura registrada — Fondo inicial: <span className="font-semibold tabular-nums">{fmt(cashOpen.amount)}</span>
-            {cashOpen.notes ? ` · ${cashOpen.notes}` : ''}
-          </p>
-        </div>
-      )}
-      {dateRange.preset === 'today' && !cashOpen && (
-        <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-amber-500/[0.08] border border-amber-500/20">
-          <p className="text-[12px] text-amber-600 dark:text-amber-400">
-            Sin apertura registrada hoy — el cierre no considerará fondo inicial
-          </p>
-          <button onClick={() => setShowOpen(true)}
-            className="text-[11px] font-medium text-amber-600 dark:text-amber-400 hover:text-amber-700 shrink-0">
-            Registrar ahora →
-          </button>
-        </div>
+      {isToday && !cashOpen && range && (
+        <Notice className="flex items-center justify-between flex-wrap gap-2">
+          <span>Sin apertura registrada hoy: el cierre no considerará fondo inicial.</span>
+          <button onClick={() => setShowOpen(true)} className="font-semibold underline">Registrar ahora</button>
+        </Notice>
       )}
 
-      {/* Metrics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {[
-          { label: 'Ventas período',   value: fmt(salesTotal), gradient: 'linear-gradient(135deg,#1e1b4b,#312e81)' },
-          { label: 'Ingresos totales', value: fmt(inflows),    gradient: 'linear-gradient(135deg,#064e3b,#065f46)' },
-          { label: 'Egresos',          value: fmt(outflows),   gradient: 'linear-gradient(135deg,#4a1942,#7b1d6e)' },
-          { label: 'Saldo del período', value: fmt(balance),    gradient: 'linear-gradient(135deg,#4c1d95,#5b21b6)' },
-        ].map((m) => (
-          <div key={m.label} className="rounded-2xl p-4" style={{ background: m.gradient }}>
-            <p className="text-[10px] uppercase tracking-widest text-white/50 mb-2">{m.label}</p>
-            <p className="text-[20px] font-semibold text-white tracking-tight tabular-nums">{m.value}</p>
-          </div>
-        ))}
-      </div>
+      <KpiGrid>
+        {isToday
+          ? <Kpi label="Debería haber en el cajón" value={fmt(expectedCash)}
+              hint={cashOpen ? `con ${fmt(fondoInicial)} de fondo${cashOpen.notes ? ` (${cashOpen.notes})` : ''}` : 'sin fondo inicial'} />
+          : <Kpi label="Entró menos salió" value={fmt(inflows - outflows)} hint="en el período" />}
+        <Kpi label="Ventas" value={fmt(salesTotal)} hint={`${plural(sales.length - voidCount, 'venta')}${voidCount > 0 ? `, ${plural(voidCount, 'anulada')}` : ''}`} />
+        <Kpi label="Ingresos" value={fmt(inflows)} hint="ventas y otros" />
+        <Kpi label="Egresos" value={fmt(outflows)} hint="gastos y anulaciones" />
+      </KpiGrid>
 
-      {/* Saldo por medio de pago: solo el efectivo está en el cajón */}
-      <Card>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {PAYMENT_METHODS.map((m) => (
-            <div key={m.key}>
-              <p className="text-[11px] text-gray-400 dark:text-white/30">{m.label}</p>
-              <p className="text-[16px] font-semibold text-gray-900 dark:text-white tabular-nums">{fmt(byMethod[m.key])}</p>
-              {m.key === 'cash' && dateRange.preset === 'today' && (
-                <p className="text-[11px] text-gray-400 dark:text-white/30">en el cajón con el fondo: {fmt(expectedCash)}</p>
-              )}
-            </div>
-          ))}
-        </div>
-        {Object.keys(byExpense).length > 0 && (
-          <p className="mt-3 pt-3 border-t border-black/[0.06] dark:border-white/[0.06] text-[12px] text-gray-500 dark:text-white/40">
-            Gastos: {Object.entries(byExpense).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${fmt(v)}`).join(' · ')}
-          </p>
+      <div className={`grid grid-cols-1 gap-4 items-start ${isToday ? '' : 'lg:grid-cols-3'}`}>
+        {!isToday && line && (
+          <Panel title={`Entradas y salidas ${UNIT_NAMES[line.unit]}`} className="lg:col-span-2" empty={entries.length === 0 && 'Sin movimientos en este período'}>
+            <ColumnChart label="Ingresos y egresos" format={fmt} formatAxis={fmtShort} points={line.points}
+              series={[{ name: 'Ingresos', color: 'var(--chart-1)' }, { name: 'Egresos', color: 'var(--chart-2)' }]} />
+          </Panel>
         )}
-      </Card>
-
-      {/* Último cierre */}
-      {lastClose && (
-        <div className={`flex items-center justify-between px-4 py-3 rounded-2xl
-          border ${lastClose.difference === 0
-            ? 'bg-emerald-500/[0.06] border-emerald-500/20'
-            : lastClose.difference > 0
-              ? 'bg-blue-500/[0.06] border-blue-500/20'
-              : 'bg-amber-500/[0.06] border-amber-500/20'
-          }`}>
-          <div>
-            <p className="text-[12px] font-medium text-gray-700 dark:text-white/70">
-              Último cierre · {lastClose.date}
-            </p>
-            {lastClose.notes && (
-              <p className="text-[11px] text-gray-400 dark:text-white/30 mt-0.5">{lastClose.notes}</p>
-            )}
-          </div>
-          <div className="text-right">
-            <p className={`text-[13px] font-semibold tabular-nums ${
-              lastClose.difference === 0 ? 'text-emerald-600 dark:text-emerald-400' :
-              lastClose.difference > 0   ? 'text-blue-600 dark:text-blue-400' :
-                                           'text-amber-600 dark:text-amber-400'
-            }`}>
-              {lastClose.difference > 0 ? '+' : ''}{fmt(lastClose.difference)}
-            </p>
-            <p className="text-[10px] text-gray-400 dark:text-white/30">diferencia</p>
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-4">
-        <Card>
-          {/* Tabs */}
-          <div className="flex border-b border-black/[0.07] dark:border-white/[0.07] mb-4 -mx-4 px-4">
-            {[
-              { key: 'movements', label: `Movimientos (${entries.length})` },
-              { key: 'sales',     label: `Ventas (${sales.length - voidCount})${voidCount > 0 ? ` · ${voidCount} anulada${voidCount !== 1 ? 's' : ''}` : ''}` },
-              { key: 'closes',    label: `Cierres (${closes.length})` },
-            ].map((t) => (
-              <button key={t.key} onClick={() => setActiveTab(t.key)}
-                className={`pb-2 mr-4 text-[12px] font-medium transition-colors border-b-2 ${
-                  activeTab === t.key
-                    ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400'
-                    : 'border-transparent text-gray-500 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/60'
-                }`}>
-                {t.label}
-              </button>
+        <Panel title="Saldo por medio de pago" subtitle="Solo el efectivo está en el cajón">
+          <div className={`grid gap-x-4 gap-y-4 ${isToday ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-2'}`}>
+            {PAYMENT_METHODS.map((m) => (
+              <div key={m.key}>
+                <p className="text-[12px] text-gray-500 dark:text-white/50">{m.label}</p>
+                <p className="text-[18px] font-semibold text-gray-900 dark:text-white mt-0.5">{fmt(byMethod[m.key])}</p>
+              </div>
             ))}
           </div>
-
-          {/* Movimientos */}
-          {activeTab === 'movements' && (
-            entries.length === 0 ? (
-              <p className="text-sm text-gray-400 dark:text-white/25 text-center py-8">Sin movimientos</p>
-            ) : (
-              entries.map((e) => (
-                <div key={e.id} className="flex items-center justify-between py-2
-                  border-b border-black/[0.04] dark:border-white/[0.04] last:border-none">
-                  <div>
-                    <p className="text-[12px] text-gray-800 dark:text-white/70">{e.concept}</p>
-                    <p className="text-[10px] text-gray-400 dark:text-white/25 mt-0.5">
-                      {dateRange.preset !== 'today' && `${e.createdAt?.toDate?.().toLocaleDateString('es-CL') || ''} · `}
-                      {e.createdAt?.toDate?.().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) || ''}
-                      {` · ${paymentLabel(entryMethod(e))}`}{e.category ? ` · ${e.category}` : ''}
-                    </p>
-                  </div>
-                  <span className={`text-[13px] font-semibold tabular-nums ${
-                    e.type === 'in' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500 dark:text-red-400'
-                  }`}>
-                    {e.type === 'in' ? '+' : '-'}{fmt(e.amount)}
-                  </span>
-                </div>
-              ))
-            )
-          )}
-
-          {/* Ventas */}
-          {activeTab === 'sales' && (
-            sales.length === 0 ? (
-              <p className="text-sm text-gray-400 dark:text-white/25 text-center py-8">Sin ventas</p>
-            ) : (
-              sales.map((s) => (
-                <button key={s.id} onClick={() => setSelectedSale(s)}
-                  className="w-full flex items-center justify-between py-2 text-left
-                    border-b border-black/[0.04] dark:border-white/[0.04] last:border-none
-                    hover:bg-black/[0.02] dark:hover:bg-white/[0.02] rounded-lg px-2 -mx-2
-                    transition-colors group">
-                  <div>
-                    <p className={`text-[12px] text-gray-800 dark:text-white/70 ${isVoid(s) ? 'line-through opacity-50' : ''}`}>
-                      {s.items?.map((i) => i.name).join(', ').slice(0, 44) || 'Venta'}
-                    </p>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <p className="text-[10px] text-gray-400 dark:text-white/25">
-                        {isVoid(s) && <b className="text-red-500">Anulada · </b>}
-                        {paymentLabel(s.paymentMethod)} ·{' '}
-                        {dateRange.preset !== 'today' && `${s.createdAt?.toDate?.().toLocaleDateString('es-CL') || ''} `}
-                        {s.createdAt?.toDate?.().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) || ''}
-                      </p>
-                      <span className="text-[10px] text-indigo-500 dark:text-indigo-400
-                        opacity-0 group-hover:opacity-100 transition-opacity">
-                        {isVoid(s) ? 'Ver →' : 'Ver / anular →'}
-                      </span>
-                    </div>
-                  </div>
-                  <span className={`text-[13px] font-semibold tabular-nums ${isVoid(s) ? 'line-through text-gray-400 dark:text-white/30' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                    {isVoid(s) ? '' : '+'}{fmt(s.total)}
-                  </span>
-                </button>
-              ))
-            )
-          )}
-
-          {/* Cierres */}
-          {activeTab === 'closes' && (
-            closes.length === 0 ? (
-              <p className="text-sm text-gray-400 dark:text-white/25 text-center py-8">
-                Sin cierres registrados. Haz tu primer cierre con el botón arriba.
-              </p>
-            ) : (
-              closes.map((c) => (
-                <div key={c.id} className="flex items-center justify-between py-3
-                  border-b border-black/[0.04] dark:border-white/[0.04] last:border-none">
-                  <div>
-                    <p className="text-[13px] font-medium text-gray-900 dark:text-white">{c.date}</p>
-                    <div className="flex items-center gap-3 mt-0.5">
-                      <p className="text-[11px] text-gray-400 dark:text-white/30">
-                        Esperado: {fmt(c.expectedCash)} · Contado: {fmt(c.actualCash)}
-                      </p>
-                    </div>
-                    {c.notes && (
-                      <p className="text-[11px] text-gray-400 dark:text-white/30 mt-0.5">{c.notes}</p>
-                    )}
-                  </div>
-                  <div className="text-right">
-                    <span className={`text-[13px] font-semibold tabular-nums ${
-                      c.difference === 0  ? 'text-emerald-600 dark:text-emerald-400' :
-                      c.difference > 0    ? 'text-blue-600 dark:text-blue-400' :
-                                            'text-amber-600 dark:text-amber-400'
-                    }`}>
-                      {c.difference > 0 ? '+' : ''}{fmt(c.difference)}
-                    </span>
-                    <p className="text-[10px] text-gray-400 dark:text-white/30">
-                      {c.difference === 0 ? 'Exacto' : c.difference > 0 ? 'Sobra' : 'Falta'}
-                    </p>
-                  </div>
-                </div>
-              ))
-            )
-          )}
-        </Card>
-
-        {/* Registrar movimiento */}
-        <Card>
-          <h3 className="text-[13px] font-medium text-gray-900 dark:text-white/80 mb-4">
-            Registrar movimiento
-          </h3>
-          <div className="flex flex-col gap-3">
-            <div className="flex gap-1.5">
-              {[{ key: 'in', label: 'Ingreso' }, { key: 'out', label: 'Egreso' }].map((t) => (
-                <button key={t.key} onClick={() => setType(t.key)}
-                  className={`flex-1 h-9 rounded-xl text-[12px] font-medium transition-all ${
-                    type === t.key
-                      ? t.key === 'in'
-                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
-                        : 'bg-red-500/10 text-red-500 dark:text-red-400 border border-red-500/20'
-                      : 'bg-black/[0.04] dark:bg-white/[0.05] text-gray-500 dark:text-white/40 border border-black/[0.08] dark:border-white/[0.08]'
-                  }`}>
-                  {t.label}
-                </button>
-              ))}
+          {lastClose && (
+            <div className="flex items-center justify-between gap-3 mt-4 pt-4 border-t border-black/[0.07] dark:border-white/[0.08]">
+              <div>
+                <p className="text-[13px] text-gray-800 dark:text-white/85">Último cierre · {lastClose.date.split('-').reverse().join('-')}</p>
+                {lastClose.notes && <p className="text-[11px] text-gray-500 dark:text-white/50">{lastClose.notes}</p>}
+              </div>
+              <CloseDiff value={lastClose.difference} />
             </div>
-            <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)}
-              placeholder="Monto (CLP)"
-              className="h-9 rounded-xl px-3 text-[13px] w-full bg-black/[0.04] dark:bg-white/[0.05]
-                border border-black/[0.08] dark:border-white/[0.08]
-                text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/25
-                focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
-            <input type="text" value={concept} onChange={(e) => setConcept(e.target.value)}
-              placeholder="Concepto (ej: Compra resmas papel)"
-              className="h-9 rounded-xl px-3 text-[13px] w-full bg-black/[0.04] dark:bg-white/[0.05]
-                border border-black/[0.08] dark:border-white/[0.08]
-                text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/25
-                focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
-            <select aria-label="Medio de pago" value={method} onChange={(e) => setMethod(e.target.value)} className={`${inputCls} w-full`}>
-              {PAYMENT_METHODS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
-            </select>
-            {type === 'out' && (
-              <select aria-label="Categoría del gasto" value={category} onChange={(e) => setCategory(e.target.value)} className={`${inputCls} w-full`}>
-                <option value="">Categoría del gasto (opcional)</option>
-                {EXPENSE_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-              </select>
-            )}
-            <Button onClick={handleAdd} disabled={!amount || !concept || saving} className="w-full">
-              {saving ? 'Guardando...' : 'Registrar'}
-            </Button>
+          )}
+        </Panel>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
+        <Panel flush className="order-2 lg:order-1">
+          <div className="px-4 md:px-5 pt-4">
+            <Tabs value={activeTab} onChange={setActiveTab} options={[
+              { key: 'movements', label: `Movimientos (${entries.length})` },
+              { key: 'sales',     label: `Ventas (${sales.length - voidCount})` },
+              { key: 'closes',    label: `Cierres (${closes.length})` },
+            ]} />
           </div>
-        </Card>
+          {activeTab !== 'closes' && (
+            <div className="flex flex-wrap items-center gap-2 px-4 md:px-5 py-4">
+              <input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar" className={`${inputCls} w-full sm:w-64`}
+                placeholder={activeTab === 'sales' ? 'Buscar producto o N° de venta...' : 'Buscar concepto o categoría...'} />
+              {activeTab === 'movements' && <>
+                <Chips value={flow} onChange={setFlow} options={[{ key: '', label: 'Todos' }, { key: 'in', label: 'Ingresos' }, { key: 'out', label: 'Egresos' }]} />
+                <LinkButton className="sm:ml-auto" onClick={exportMoves}>↓ Exportar</LinkButton>
+              </>}
+            </div>
+          )}
+
+          {activeTab === 'movements' && (
+            <DataTable key={`m${flow}`} rows={shownMoves} minWidth={520} empty={entries.length === 0 ? 'Sin movimientos' : 'Ningún movimiento coincide'} columns={[
+              { key: 'concept', label: 'Concepto', sort: (e) => e.concept || '', render: (e) => (
+                <><p className="text-gray-900 dark:text-white">{e.concept}</p>{e.category && <p className="text-[11px] text-gray-500 dark:text-white/50">{e.category}</p>}
+                  <p className="sm:hidden text-[11px] text-gray-500 dark:text-white/50">{paymentLabel(entryMethod(e))} · {when(e)}</p></>
+              ) },
+              { key: 'method', label: 'Medio', wide: true, sort: (e) => paymentLabel(entryMethod(e)), render: (e) => paymentLabel(entryMethod(e)) },
+              { key: 'time', label: isToday ? 'Hora' : 'Fecha', wide: true, sort: time, render: when },
+              { key: 'amount', label: 'Monto', num: true, sort: (e) => (e.type === 'in' ? e.amount : -e.amount), render: (e) => (
+                <span className={`font-medium ${e.type === 'in' ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>{e.type === 'in' ? '+' : '−'}{fmt(e.amount)}</span>
+              ) },
+            ]} />
+          )}
+
+          {activeTab === 'sales' && (
+            <DataTable key="s" rows={shownSales} minWidth={560} onRow={setSelectedSale} empty={sales.length === 0 ? 'Sin ventas' : 'Ninguna venta coincide'} columns={[
+              { key: 'items', label: 'Venta', render: (x) => (
+                <div className="max-w-[170px] sm:max-w-[320px]">
+                  <p className={`truncate text-gray-900 dark:text-white ${isVoid(x) ? 'line-through opacity-50' : ''}`}>{x.items?.map((i) => i.name).join(', ') || 'Venta'}</p>
+                  <p className="text-[11px] text-gray-500 dark:text-white/50">{isVoid(x) && <b className="text-red-600 dark:text-red-400">Anulada · </b>}#{String(x.receipt || x.id).slice(-6)}<span className="sm:hidden"> · {when(x)}</span></p>
+                </div>
+              ) },
+              { key: 'method', label: 'Pago', wide: true, sort: (x) => paymentLabel(x.paymentMethod), render: (x) => paymentLabel(x.paymentMethod) },
+              { key: 'time', label: isToday ? 'Hora' : 'Fecha', wide: true, sort: time, render: when },
+              { key: 'total', label: 'Total', num: true, sort: (x) => x.total, render: (x) => <span className={`font-medium ${isVoid(x) ? 'line-through opacity-50' : 'text-gray-900 dark:text-white'}`}>{fmt(x.total)}</span> },
+              { key: 'open', label: '', wide: true, render: (x) => <button onClick={(ev) => { ev.stopPropagation(); setSelectedSale(x) }} className="text-[12px] font-medium text-indigo-600 dark:text-indigo-400 whitespace-nowrap">{isVoid(x) ? 'Ver' : 'Ver o anular'}</button> },
+            ]} />
+          )}
+
+          {activeTab === 'closes' && (
+            <div className="pt-4">
+              <DataTable key="c" rows={closes} minWidth={520} empty="Sin cierres registrados. Haz el primero con el botón de arriba." columns={[
+                { key: 'date', label: 'Día', sort: (c) => c.date, render: (c) => (
+                  <><p className="font-medium text-gray-900 dark:text-white whitespace-nowrap">{c.date.split('-').reverse().join('-')}</p>{c.notes && <p className="text-[11px] text-gray-500 dark:text-white/50">{c.notes}</p>}</>
+                ) },
+                { key: 'expected', label: 'Esperado', num: true, wide: true, sort: (c) => c.expectedCash, render: (c) => fmt(c.expectedCash) },
+                { key: 'actual', label: 'Contado', num: true, sort: (c) => c.actualCash, render: (c) => fmt(c.actualCash) },
+                { key: 'diff', label: 'Diferencia', num: true, sort: (c) => c.difference, render: (c) => <CloseDiff value={c.difference} /> },
+              ]} />
+            </div>
+          )}
+        </Panel>
+
+        <div className="order-1 lg:order-2 flex flex-col gap-4">
+          <Panel title="Registrar movimiento" subtitle="Las ventas se anotan solas">
+            <div className="flex flex-col gap-3">
+              <div className="grid grid-cols-2 gap-1.5">
+                {[{ key: 'out', label: 'Egreso' }, { key: 'in', label: 'Ingreso' }].map((t) => (
+                  <button key={t.key} onClick={() => setType(t.key)} aria-pressed={type === t.key}
+                    className={`h-9 rounded-xl text-[13px] font-medium border transition-colors ${
+                      type !== t.key ? 'bg-black/[0.04] dark:bg-white/[0.05] text-gray-500 dark:text-white/50 border-black/[0.08] dark:border-white/[0.08]'
+                        : t.key === 'in' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+                          : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/25'
+                    }`}>
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              <Field label="Monto"><input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Ej: 15000" className={`${inputCls} w-full`} /></Field>
+              <Field label="Concepto"><input type="text" value={concept} onChange={(e) => setConcept(e.target.value)} placeholder="Ej: Compra de resmas" className={`${inputCls} w-full`} /></Field>
+              <Field label="Medio de pago">
+                <select value={method} onChange={(e) => setMethod(e.target.value)} className={`${inputCls} w-full`}>
+                  {PAYMENT_METHODS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+                </select>
+              </Field>
+              {type === 'out' && (
+                <Field label="Categoría del gasto">
+                  <select value={category} onChange={(e) => setCategory(e.target.value)} className={`${inputCls} w-full`}>
+                    <option value="">Sin categoría</option>
+                    {EXPENSE_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                  </select>
+                </Field>
+              )}
+              <Button onClick={handleAdd} disabled={!amount || !concept || saving} className="w-full">{saving ? 'Guardando...' : 'Registrar'}</Button>
+            </div>
+          </Panel>
+
+          {expenses.length > 0 && (
+            <Panel title="Gastos por categoría" subtitle={`${fmt(expenseSum)} en total`}>
+              <BarList format={fmt} color="var(--chart-2)" items={expenses} />
+            </Panel>
+          )}
+        </div>
       </div>
 
       {showOpen && (
@@ -614,6 +532,6 @@ export default function Treasury() {
           onCancel={() => setShowClose(false)}
         />
       )}
-    </div>
+    </Page>
   )
 }
