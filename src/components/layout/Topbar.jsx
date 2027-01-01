@@ -22,9 +22,10 @@ export default function Topbar({ onMenu }) {
   return (
     <>
       <header className="h-[54px] flex items-center justify-between px-3 md:px-6
-        bg-white/5 dark:bg-white/[0.03]
-        border-b border-black/[0.07] dark:border-white/[0.07]
-        backdrop-blur-sm shrink-0 gap-2 md:gap-4">
+        bg-white dark:bg-[#0f1626]
+        relative shrink-0 gap-2 md:gap-4">
+
+        <div aria-hidden="true" className="pencils absolute inset-x-0 bottom-0 h-[3px]" />
 
         {/* Logo */}
         <div className="flex items-center gap-2 shrink-0">
@@ -80,7 +81,7 @@ export default function Topbar({ onMenu }) {
                     ? 'text-white'
                     : 'text-gray-400 dark:text-white/30 hover:text-gray-600 dark:hover:text-white/50'
                   }`}
-                style={theme === t ? { background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' } : {}}>
+                style={theme === t ? { background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' } : {}}>
                 {t === 'light' ? 'Día' : 'Noche'}
               </button>
             ))}
@@ -105,7 +106,7 @@ export default function Topbar({ onMenu }) {
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4"
           style={{ background: 'rgba(0,0,0,0.7)' }}
           onClick={() => setShowLogout(false)}>
-          <div className="w-full max-w-xs bg-white dark:bg-[#141420] rounded-2xl
+          <div className="w-full max-w-xs bg-white dark:bg-[#121a2b] rounded-2xl
             border border-black/[0.08] dark:border-white/[0.1] p-6"
             onClick={(e) => e.stopPropagation()}>
             <h3 className="text-[14px] font-semibold text-gray-900 dark:text-white mb-1">¿Cerrar sesión?</h3>

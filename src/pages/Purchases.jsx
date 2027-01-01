@@ -185,11 +185,11 @@ export default function Purchases() {
       )}
 
       <KpiGrid>
-        <Kpi label="Comprado este mes" value={fmt(thisMonth)} hint={`mes pasado completo: ${fmt(lastMonth)}`} />
-        <Kpi label="Últimos 12 meses" value={fmt(yearTotal)} hint="sin canceladas" />
-        <Kpi label="Por recibir" value={open.length} hint={open.length > 0 ? `${fmt(purchasesTotal(open))} en pedidos` : 'nada pendiente'}
+        <Kpi icon="calendar" label="Comprado este mes" value={fmt(thisMonth)} hint={`mes pasado completo: ${fmt(lastMonth)}`} />
+        <Kpi icon="money" label="Últimos 12 meses" value={fmt(yearTotal)} hint="sin canceladas" />
+        <Kpi icon="truck" label="Por recibir" value={open.length} hint={open.length > 0 ? `${fmt(purchasesTotal(open))} en pedidos` : 'nada pendiente'}
           onClick={open.length > 0 ? () => setParam('estado', 'abiertas') : undefined} />
-        <Kpi label="Proveedor principal" value={bySupplier[0]?.label || '—'} hint={bySupplier[0] ? `${Math.round((bySupplier[0].value / yearTotal) * 100)}% de lo comprado en 12 meses` : ''} />
+        <Kpi icon="star" label="Proveedor principal" value={bySupplier[0]?.label || '—'} hint={bySupplier[0] ? `${Math.round((bySupplier[0].value / yearTotal) * 100)}% de lo comprado en 12 meses` : ''} />
       </KpiGrid>
 
       {year.length > 0 && (

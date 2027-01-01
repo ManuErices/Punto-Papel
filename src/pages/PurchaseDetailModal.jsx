@@ -83,7 +83,7 @@ export default function PurchaseDetailModal({ purchase, supplierOptions, onSuppl
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto" style={{ background: 'rgba(0,0,0,0.7)' }}>
-      <div className="w-full max-w-3xl bg-white dark:bg-[#141420] rounded-2xl border border-black/[0.08] dark:border-white/[0.1] p-6 my-4">
+      <div className="w-full max-w-3xl bg-white dark:bg-[#121a2b] rounded-2xl border border-black/[0.08] dark:border-white/[0.1] p-6 my-4">
 
         <div className="flex items-start justify-between mb-5">
           <div>
@@ -173,7 +173,7 @@ export default function PurchaseDetailModal({ purchase, supplierOptions, onSuppl
         <div className="rounded-xl border border-black/[0.06] dark:border-white/[0.06] overflow-hidden mb-4">
           <div className="max-h-[40vh] overflow-auto">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-white dark:bg-[#141420]">
+              <thead className="sticky top-0 bg-white dark:bg-[#121a2b]">
                 <tr className="border-b border-black/[0.07] dark:border-white/[0.07]">
                   {['Producto', 'Cant.', 'Costo c/IVA', 'Costo neto', 'Subtotal'].map((h, i) => (
                     <th key={h}

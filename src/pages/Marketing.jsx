@@ -4,6 +4,7 @@ import { subscribeProducts } from '../firebase/products'
 import { subscribePosts, suggestPosts, updatePost, markPublished, subscribeBusiness, saveBusiness } from '../firebase/marketing'
 import PostImageModal from './PostImageModal'
 import { Card, Button, Badge, Notice, Spinner, Chips, Field, Modal, inputCls } from '../components/ui'
+import { Page } from '../components/ui/panels'
 import { POST_FORMATS, POST_GOALS, postText, postWarnings, pricedProducts } from '../lib/marketing'
 import { campaignsFor, RECIPES } from '../lib/campaigns'
 import { fmtDate, plural } from '../lib/format'
@@ -95,16 +96,8 @@ export default function Marketing() {
   const countOf = (key) => (posts || []).filter((p) => p.status === key).length
 
   return (
-    <div className="flex flex-col gap-4 max-w-5xl">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-        <h1 className="text-lg font-semibold text-gray-900 dark:text-white">Marketing</h1>
-        <p className="text-[12px] text-gray-400 dark:text-white/30 mt-0.5">
-          Ideas para redes sociales según tu stock y tus ventas. Tú decides cuáles publicar.
-        </p>
-        </div>
-        <Button variant="secondary" onClick={() => setEditingBusiness(true)} disabled={!business}>Datos del negocio</Button>
-      </div>
+    <Page title="Marketing" subtitle="Ideas para redes sociales según tu stock y tus ventas. Tú decides cuáles publicar."
+      actions={<Button variant="secondary" onClick={() => setEditingBusiness(true)} disabled={!business}>Datos del negocio</Button>}>
 
       {business && !BUSINESS.some((f) => business[f.key]) && (
         <Notice>Completa los datos del negocio para que los textos digan cosas concretas: horario, WhatsApp, precios de impresión.</Notice>
@@ -192,7 +185,7 @@ export default function Marketing() {
       {editing && <EditModal post={editing} onClose={() => setEditing(null)} />}
       {editingBusiness && <BusinessModal business={business} onClose={() => setEditingBusiness(false)} />}
       {imaging && <PostImageModal business={business || {}} post={imaging} products={imagingProducts} onClose={() => setImaging(null)} />}
-    </div>
+    </Page>
   )
 }
 

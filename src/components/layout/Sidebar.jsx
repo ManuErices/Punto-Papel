@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom'
 import { useState, useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { getLowStockProducts } from '../../firebase/products'
+import { sectionGradient } from '../../lib/sections'
 import { useAuth } from '../../context/AuthContext'
 
 const NAV = [
@@ -63,41 +64,33 @@ export default function Sidebar({ open, onNavigate }) {
     <>
     {open && <div onClick={onNavigate} className="md:hidden fixed inset-0 top-[54px] z-30 bg-black/50" />}
     <aside className={`w-[220px] md:w-[200px] shrink-0 flex-col overflow-y-auto
-      bg-white dark:bg-[#111119] md:dark:bg-white/[0.02]
+      bg-white dark:bg-[#0f1626]
       border-r border-black/[0.07] dark:border-white/[0.06]
       py-3 px-2 ${open ? 'flex fixed left-0 top-[54px] bottom-0 z-40' : 'hidden'} md:flex md:static`}>
       {nav.map(({ section, items }) => (
         <div key={section}>
-          <p className="text-[10px] uppercase tracking-widest px-3 py-2 pt-4
-            text-gray-400 dark:text-white/25">
+          <p className="text-[11px] font-semibold px-3 pb-1.5 pt-4
+            text-gray-400 dark:text-white/35">
             {section}
           </p>
           {items.map(({ to, label, icon }) => (
             <NavLink key={to} to={to} end={to === '/'} onClick={onNavigate}>
               {({ isActive }) => (
-                <div className={`flex items-center gap-2.5 px-3 py-2 rounded-lg mb-0.5 text-[13px]
+                <div className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl mb-0.5 text-[13.5px]
                   transition-all duration-150 cursor-pointer
                   ${isActive
-                    ? 'font-medium text-gray-900 dark:text-white'
-                    : 'text-gray-500 dark:text-white/45 hover:text-gray-800 dark:hover:text-white/80 hover:bg-gray-50 dark:hover:bg-white/[0.04]'
+                    ? 'font-semibold text-white shadow-md shadow-black/10'
+                    : 'font-medium text-gray-600 dark:text-white/60 hover:text-gray-900 dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
                   }`}
-                  style={isActive ? {
-                    background: 'linear-gradient(135deg,rgba(99,102,241,0.1),rgba(139,92,246,0.08))'
-                  } : {}}>
-                  <span
-                    className="w-7 h-7 flex items-center justify-center rounded-[7px] shrink-0"
-                    style={isActive
-                      ? { background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }
-                      : { background: 'rgba(0,0,0,0.05)' }
-                    }>
-                    <span className={isActive ? 'text-white' : 'text-gray-500 dark:text-white/50'}>
-                      {icon}
-                    </span>
+                  style={isActive ? { background: sectionGradient(to) } : {}}>
+                  <span className="w-7 h-7 flex items-center justify-center rounded-[8px] shrink-0 text-white"
+                    style={{ background: isActive ? 'rgba(255,255,255,0.22)' : sectionGradient(to) }}>
+                    {icon}
                   </span>
                   <span className="flex-1">{label}</span>
                   {to === '/inventario' && lowStockCount > 0 && (
-                    <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full
-                      bg-amber-500/20 text-amber-600 dark:text-amber-400 min-w-[18px] text-center">
+                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full min-w-[18px] text-center ${
+                      isActive ? 'bg-white/25 text-white' : 'bg-amber-500/20 text-amber-700 dark:text-amber-400'}`}>
                       {lowStockCount}
                     </span>
                   )}

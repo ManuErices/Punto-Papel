@@ -142,7 +142,7 @@ export default function MarketPriceModal({ products, onClose, onApplied }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto" style={{ background: 'rgba(0,0,0,0.7)' }}>
-      <div className="w-full max-w-3xl bg-white dark:bg-[#141420] rounded-2xl border border-black/[0.08] dark:border-white/[0.1] p-6 my-4">
+      <div className="w-full max-w-3xl bg-white dark:bg-[#121a2b] rounded-2xl border border-black/[0.08] dark:border-white/[0.1] p-6 my-4">
 
         <div className="flex items-start justify-between mb-1">
           <h2 className="text-base font-semibold text-gray-900 dark:text-white">Precios de mercado</h2>
@@ -224,7 +224,7 @@ export default function MarketPriceModal({ products, onClose, onApplied }) {
                   <div className="h-full rounded-full transition-all duration-500"
                     style={{
                       width: `${(progress.done / progress.total) * 100}%`,
-                      background: 'linear-gradient(90deg,#6366f1,#8b5cf6)',
+                      background: 'linear-gradient(90deg,#0b4f9e,#1f8ad6)',
                     }} />
                 </div>
 
@@ -289,7 +289,7 @@ export default function MarketPriceModal({ products, onClose, onApplied }) {
             <div className="rounded-xl border border-black/[0.06] dark:border-white/[0.06] overflow-hidden">
               <div className="max-h-[45vh] overflow-y-auto">
                 <table className="w-full text-sm">
-                  <thead className="sticky top-0 bg-white dark:bg-[#141420]">
+                  <thead className="sticky top-0 bg-white dark:bg-[#121a2b]">
                     <tr className="border-b border-black/[0.07] dark:border-white/[0.07]">
                       {['', 'Producto', 'Actual', 'Mercado', 'Sugerido'].map((h, i) => (
                         <th key={i} className={`text-[11px] uppercase tracking-wide text-gray-400 dark:text-white/30 px-3 py-2 font-medium ${i <= 1 ? 'text-left' : 'text-right'}`}>

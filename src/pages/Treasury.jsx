@@ -41,7 +41,7 @@ function SaleDetailModal({ sale, onClose, onVoid }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.7)' }}
       onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="w-full max-w-md bg-white dark:bg-[#141420] rounded-2xl
+      <div className="w-full max-w-md bg-white dark:bg-[#121a2b] rounded-2xl
         border border-black/[0.08] dark:border-white/[0.1] overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4
           border-b border-black/[0.07] dark:border-white/[0.07]">
@@ -212,7 +212,7 @@ function OpenCashForm({ onConfirm, onCancel }) {
         </button>
         <button onClick={handleConfirm} disabled={!amount || saving}
           className="flex-1 h-9 rounded-xl text-[12px] font-medium text-white disabled:opacity-50"
-          style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+          style={{ background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' }}>
           {saving ? 'Guardando...' : 'Registrar apertura'}
         </button>
       </div>
@@ -383,12 +383,12 @@ export default function Treasury() {
 
       <KpiGrid>
         {isToday
-          ? <Kpi label="Debería haber en el cajón" value={fmt(expectedCash)}
+          ? <Kpi icon="wallet" label="Debería haber en el cajón" value={fmt(expectedCash)}
               hint={cashOpen ? `con ${fmt(fondoInicial)} de fondo${cashOpen.notes ? ` (${cashOpen.notes})` : ''}` : 'sin fondo inicial'} />
-          : <Kpi label="Entró menos salió" value={fmt(inflows - outflows)} hint="en el período" />}
-        <Kpi label="Ventas" value={fmt(salesTotal)} hint={`${plural(sales.length - voidCount, 'venta')}${voidCount > 0 ? `, ${plural(voidCount, 'anulada')}` : ''}`} />
-        <Kpi label="Ingresos" value={fmt(inflows)} hint="ventas y otros" />
-        <Kpi label="Egresos" value={fmt(outflows)} hint="gastos y anulaciones" />
+          : <Kpi icon="wallet" label="Entró menos salió" value={fmt(inflows - outflows)} hint="en el período" />}
+        <Kpi icon="receipt" label="Ventas" value={fmt(salesTotal)} hint={`${plural(sales.length - voidCount, 'venta')}${voidCount > 0 ? `, ${plural(voidCount, 'anulada')}` : ''}`} />
+        <Kpi icon="in" label="Ingresos" value={fmt(inflows)} hint="ventas y otros" />
+        <Kpi icon="out" label="Egresos" value={fmt(outflows)} hint="gastos y anulaciones" />
       </KpiGrid>
 
       <div className={`grid grid-cols-1 gap-4 items-start ${isToday ? '' : 'lg:grid-cols-3'}`}>

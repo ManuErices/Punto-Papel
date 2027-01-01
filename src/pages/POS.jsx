@@ -130,7 +130,7 @@ function QuickServiceModal({ service, onAdd, onClose }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.7)' }}
       onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="w-full max-w-xs bg-white dark:bg-[#141420] rounded-2xl
+      <div className="w-full max-w-xs bg-white dark:bg-[#121a2b] rounded-2xl
         border border-black/[0.08] dark:border-white/[0.1] p-6">
         <div className="flex items-center gap-3 mb-5">
           <span className="text-2xl">{service.icon}</span>
@@ -173,7 +173,7 @@ function QuickServiceModal({ service, onAdd, onClose }) {
             <button onClick={handleAdd}
               disabled={!qty || Number(qty) <= 0}
               className="flex-1 h-9 rounded-xl text-[12px] font-medium text-white disabled:opacity-40"
-              style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+              style={{ background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' }}>
               Agregar
             </button>
           </div>
@@ -241,7 +241,7 @@ function AnilladoModal({ config, services, onAdd, onClose, onOpenConfig }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.7)' }}
       onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="w-full max-w-sm bg-white dark:bg-[#141420] rounded-2xl
+      <div className="w-full max-w-sm bg-white dark:bg-[#121a2b] rounded-2xl
         border border-black/[0.08] dark:border-white/[0.1] p-6">
         <div className="flex items-start justify-between mb-5">
           <div className="flex items-center gap-3">
@@ -379,7 +379,7 @@ function AnilladoModal({ config, services, onAdd, onClose, onOpenConfig }) {
             </button>
             <button onClick={handleAdd} disabled={!canAdd}
               className="flex-1 h-9 rounded-xl text-[12px] font-medium text-white disabled:opacity-40"
-              style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+              style={{ background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' }}>
               Agregar
             </button>
           </div>
@@ -423,7 +423,7 @@ function AnilladoConfigModal({ config, onSave, onClose }) {
   return (
     <div className="fixed inset-0 z-[60] flex items-start justify-center p-4 overflow-y-auto"
       style={{ background: 'rgba(0,0,0,0.75)' }}>
-      <div className="w-full max-w-lg bg-white dark:bg-[#141420] rounded-2xl
+      <div className="w-full max-w-lg bg-white dark:bg-[#121a2b] rounded-2xl
         border border-black/[0.08] dark:border-white/[0.1] p-6 my-4">
         <h3 className="text-[15px] font-semibold text-gray-900 dark:text-white mb-1">Configurar Anillado</h3>
         <p className="text-[12px] text-gray-400 dark:text-white/30 mb-5">
@@ -481,7 +481,7 @@ function AnilladoConfigModal({ config, onSave, onClose }) {
           </button>
           <button onClick={handleSave} disabled={saving}
             className="flex-1 h-9 rounded-xl text-[12px] font-medium text-white disabled:opacity-50"
-            style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+            style={{ background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' }}>
             {saving ? 'Guardando...' : 'Guardar'}
           </button>
         </div>
@@ -516,7 +516,7 @@ function QuoteModal({ cart, discount = 0, onClose }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.75)' }}>
-      <div className="bg-white dark:bg-[#141420] rounded-2xl border border-black/[0.08] dark:border-white/[0.1] overflow-hidden w-full max-w-sm">
+      <div className="bg-white dark:bg-[#121a2b] rounded-2xl border border-black/[0.08] dark:border-white/[0.1] overflow-hidden w-full max-w-sm">
         <div className="flex items-center justify-between px-5 py-4 border-b border-black/[0.07] dark:border-white/[0.07]">
           <div>
             <h3 className="text-[13px] font-medium text-gray-900 dark:text-white">Nota de venta / Cotización</h3>
@@ -525,7 +525,7 @@ function QuoteModal({ cart, discount = 0, onClose }) {
           <div className="flex items-center gap-2">
             <button onClick={handlePrint}
               className="px-3 py-1.5 rounded-xl text-[12px] font-medium text-white"
-              style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+              style={{ background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' }}>
               Imprimir
             </button>
             <button onClick={onClose}
@@ -568,7 +568,7 @@ function QuoteModal({ cart, discount = 0, onClose }) {
             )}
             <div style={{borderTop:'1px solid #eee',paddingTop:'6px',display:'flex',justifyContent:'space-between'}}>
               <span style={{fontSize:'14px',fontWeight:'600'}}>Total</span>
-              <span style={{fontSize:'14px',fontWeight:'600',color:'#6366f1'}}>{fmt(total)}</span>
+              <span style={{fontSize:'14px',fontWeight:'600',color:'#0f5fbf'}}>{fmt(total)}</span>
             </div>
             <div style={{textAlign:'center',marginTop:'12px',fontSize:'9px',color:'#aaa'}}>
               Cotización válida por 7 días · No es documento tributario
@@ -1287,7 +1287,7 @@ export default function POS() {
                         ? 'text-white'
                         : 'bg-black/[0.04] dark:bg-white/[0.04] text-gray-600 dark:text-white/50 border border-black/[0.08] dark:border-white/[0.08] hover:bg-black/[0.07]'
                       }`}
-                    style={payment === m.key ? { background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' } : {}}>
+                    style={payment === m.key ? { background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' } : {}}>
                     <span>{m.label}</span>
                     {payment === m.key && <span className="text-[10px] opacity-70">{m.hint}</span>}
                   </button>
@@ -1477,10 +1477,10 @@ export default function POS() {
         <div className="fixed inset-0 z-50 flex justify-end"
           style={{ background: 'rgba(0,0,0,0.5)' }}
           onClick={(e) => e.target === e.currentTarget && setShowHistory(false)}>
-          <div className="w-full max-w-sm bg-white dark:bg-[#141420] h-full overflow-y-auto
+          <div className="w-full max-w-sm bg-white dark:bg-[#121a2b] h-full overflow-y-auto
             border-l border-black/[0.08] dark:border-white/[0.1] flex flex-col">
             <div className="flex items-center justify-between px-5 py-4
-              border-b border-black/[0.07] dark:border-white/[0.07] sticky top-0 bg-white dark:bg-[#141420]">
+              border-b border-black/[0.07] dark:border-white/[0.07] sticky top-0 bg-white dark:bg-[#121a2b]">
               <div>
                 <h3 className="text-[14px] font-semibold text-gray-900 dark:text-white">Ventas de hoy</h3>
                 <p className="text-[11px] text-gray-400 dark:text-white/30 mt-0.5">

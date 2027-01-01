@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { listUsers, setUserRole } from '../firebase/users'
 import { useAuth } from '../context/AuthContext'
 import { Card, Notice, Spinner, inputCls } from '../components/ui'
+import { Page } from '../components/ui/panels'
 
 export default function Users() {
   const { user }              = useAuth()
@@ -32,13 +33,7 @@ export default function Users() {
   }
 
   return (
-    <div className="flex flex-col gap-4 max-w-2xl">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-white">Usuarios</h1>
-        <p className="text-xs text-gray-400 dark:text-white/30 mt-0.5">
-          Operador: vende, ve el inventario, hace inventariado y maneja la caja. No ve compras, proveedores, reportes ni SII.
-        </p>
-      </div>
+    <Page title="Usuarios" subtitle="Operador: vende, ve el inventario, hace inventariado y maneja la caja. No ve compras, proveedores, reportes ni SII.">
       {error && <Notice variant="error">{error}</Notice>}
       {changed && <Notice variant="ok">Rol de {changed} cambiado. Esa persona debe cerrar sesión y volver a entrar para que se aplique.</Notice>}
       {!users && !error && <Spinner />}
@@ -65,6 +60,6 @@ export default function Users() {
           ))}
         </Card>
       )}
-    </div>
+    </Page>
   )
 }

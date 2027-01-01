@@ -156,10 +156,10 @@ export function Hours({ r }) {
   const peak   = [...pattern.byHour].sort((a, b) => b.revenue - a.revenue)[0]
   return (
     <>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <Kpi label="Mejor día" value={best.label} hint={`${fmt(best.value)} en promedio`} />
-        <Kpi label="Día más lento" value={slow.label} hint={`${fmt(slow.value)} en promedio`} />
-        <Kpi label="Hora más fuerte" value={peak.label} hint={`${fmt(peak.revenue)} en ${plural(peak.count, 'venta')}`} />
+      <div className="kpis grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <Kpi icon="star" label="Mejor día" value={best.label} hint={`${fmt(best.value)} en promedio`} />
+        <Kpi icon="pause" label="Día más lento" value={slow.label} hint={`${fmt(slow.value)} en promedio`} />
+        <Kpi icon="clock" label="Hora más fuerte" value={peak.label} hint={`${fmt(peak.revenue)} en ${plural(peak.count, 'venta')}`} />
       </div>
       {r.days < 14 && <Notice>Con menos de dos semanas, un solo día bueno cambia mucho el promedio. Elige 30 o 90 días para ver tu patrón real.</Notice>}
       <Panel title="Cuándo se vende" subtitle="Venta promedio por día y hora. Más intenso es más venta: sirve para definir turnos y horario">
@@ -189,10 +189,10 @@ export function Inventory({ r, stock }) {
   return (
     <>
       <KpiGrid>
-        <Kpi label="Plata en mercadería" value={fmt(value.cost)} hint={`al costo, ${plural(value.items, 'producto')}`} />
-        <Kpi label="Si se vendiera todo" value={fmt(value.retail)} hint="a precio de venta" />
-        <Kpi label="Detenido sin ventas" value={fmt(stuck)} hint={`${stuckPct}% del inventario`} />
-        <Kpi label="Por reponer" value={days < 7 ? '—' : reorder.length} hint={days < 7 ? 'elige 7 días o más' : 'según lo que se vende'} />
+        <Kpi icon="box" label="Plata en mercadería" value={fmt(value.cost)} hint={`al costo, ${plural(value.items, 'producto')}`} />
+        <Kpi icon="money" label="Si se vendiera todo" value={fmt(value.retail)} hint="a precio de venta" />
+        <Kpi icon="pause" label="Detenido sin ventas" value={fmt(stuck)} hint={`${stuckPct}% del inventario`} />
+        <Kpi icon="truck" label="Por reponer" value={days < 7 ? '—' : reorder.length} hint={days < 7 ? 'elige 7 días o más' : 'según lo que se vende'} />
       </KpiGrid>
       {value.noCost > 0 && <Notice>{plural(value.noCost, 'producto con stock no tiene costo registrado y no suma', 'productos con stock no tienen costo registrado y no suman')} en la plata en mercadería.</Notice>}
 
@@ -263,10 +263,10 @@ export function Result({ r }) {
   const of     = (v) => (net > 0 ? `${Math.round((v / net) * 100)}% de la venta neta` : '')
   return (
     <>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <Kpi label="Ganancia de las ventas" value={fmt(now.profit)} hint={of(now.profit)} />
-        <Kpi label="Gastos anotados" value={fmt(exp.total)} hint={of(exp.total)} />
-        <Kpi label={result >= 0 ? 'Te quedó' : 'Faltó'} value={fmt(result)} hint={of(result)} />
+      <div className="kpis grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <Kpi icon="profit" label="Ganancia de las ventas" value={fmt(now.profit)} hint={of(now.profit)} />
+        <Kpi icon="out" label="Gastos anotados" value={fmt(exp.total)} hint={of(exp.total)} />
+        <Kpi icon="wallet" label={result >= 0 ? 'Te quedó' : 'Faltó'} value={fmt(result)} hint={of(result)} />
       </div>
       {exp.total === 0 && (
         <Notice>No hay gastos anotados en este período. Registra arriendo, sueldos y cuentas en Tesorería para saber cuánto queda de verdad.</Notice>

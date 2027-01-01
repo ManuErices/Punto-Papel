@@ -52,7 +52,7 @@ export default function GlobalSearch({ isOpen, close, term, setTerm, results, lo
     <div className="fixed inset-0 z-[100] flex items-start justify-center pt-[10vh] px-4"
       style={{ background: 'rgba(0,0,0,0.6)' }}
       onClick={(e) => e.target === e.currentTarget && close()}>
-      <div className="w-full max-w-lg bg-white dark:bg-[#141420] border border-black/[0.08] dark:border-white/[0.1] rounded-2xl overflow-hidden">
+      <div className="w-full max-w-lg bg-white dark:bg-[#121a2b] border border-black/[0.08] dark:border-white/[0.1] rounded-2xl overflow-hidden">
         <div className="flex items-center gap-3 px-4 py-3 border-b border-black/[0.07] dark:border-white/[0.07]">
           <input ref={inputRef} type="text" value={term} onChange={(e) => setTerm(e.target.value)}
             onKeyDown={(e) => {

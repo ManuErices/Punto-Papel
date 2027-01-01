@@ -133,7 +133,7 @@ export function ItemRow({ item, products, targetMargin, onChange, onRemove }) {
                   ? 'text-white'
                   : 'text-gray-500 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/60'
               }`}
-              style={item.mode === m.key ? { background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' } : {}}>
+              style={item.mode === m.key ? { background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' } : {}}>
               {m.label}
             </button>
           ))}

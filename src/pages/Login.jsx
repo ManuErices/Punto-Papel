@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Stationery } from '../components/ui/stationery'
+import { sectionGradient } from '../lib/sections'
 import { login, resetPassword } from '../firebase/auth'
 
 export default function Login() {
@@ -54,29 +56,21 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#09090f] px-4">
+    <div className="paper min-h-screen flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-sm">
-
-        <div className="flex items-center gap-3 mb-10 justify-center">
-          <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-semibold text-sm"
-            style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}
-          >
-            P&
+        <div className="bg-white dark:bg-[#121a2b] border border-black/[0.07] dark:border-white/[0.08] rounded-3xl shadow-xl shadow-black/5 overflow-hidden">
+          <div aria-hidden="true" className="flex justify-center pt-4" style={{ background: sectionGradient('/') }}>
+            <Stationery className="h-28" />
           </div>
-          <span className="text-xl font-semibold tracking-tight text-white">
-            Punto<span className="text-white/30"> & </span>Papel
-          </span>
-        </div>
-
-        <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-8">
-          <h2 className="text-lg font-semibold text-white mb-1">Iniciar sesión</h2>
-          <p className="text-sm text-white/40 mb-6">Sistema de gestión · San Fernando</p>
+          <div aria-hidden="true" className="pencils relative h-1.5" />
+          <div className="p-7">
+          <img src="/logo.png" alt="Punto & Papel" className="h-16 w-auto mx-auto mb-5 dark:brightness-0 dark:invert" />
+          <h1 className="text-xl font-bold text-center text-gray-900 dark:text-white mb-5">Iniciar sesión</h1>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] uppercase tracking-widest text-white/40">
+              <label className="text-[13px] font-medium text-gray-700 dark:text-white/70">
                 Correo
               </label>
               <input
@@ -86,19 +80,19 @@ export default function Login() {
                 placeholder="tu@correo.cl"
                 required
                 autoComplete="email"
-                className="h-10 rounded-xl px-3 text-sm bg-white/[0.05] border border-white/[0.1]
-                  text-white placeholder:text-white/25 focus:outline-none focus:ring-2
+                className="h-10 rounded-xl px-3 text-sm bg-black/[0.03] dark:bg-white/[0.05] border border-black/[0.1] dark:border-white/[0.1]
+                  text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/25 focus:outline-none focus:ring-2
                   focus:ring-indigo-500/40 transition-all"
               />
             </div>
 
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between">
-                <label className="text-[11px] uppercase tracking-widest text-white/40">
+                <label className="text-[13px] font-medium text-gray-700 dark:text-white/70">
                   Contraseña
                 </label>
                 <button type="button" onClick={() => setShowPass((v) => !v)}
-                  className="text-[11px] text-white/50 hover:text-white/80">
+                  className="text-[11px] text-gray-500 dark:text-white/50 hover:text-gray-800 dark:hover:text-white/80">
                   {showPass ? 'Ocultar' : 'Mostrar'}
                 </button>
               </div>
@@ -109,20 +103,20 @@ export default function Login() {
                 placeholder="••••••••"
                 required
                 autoComplete="current-password"
-                className="h-10 rounded-xl px-3 text-sm bg-white/[0.05] border border-white/[0.1]
-                  text-white placeholder:text-white/25 focus:outline-none focus:ring-2
+                className="h-10 rounded-xl px-3 text-sm bg-black/[0.03] dark:bg-white/[0.05] border border-black/[0.1] dark:border-white/[0.1]
+                  text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/25 focus:outline-none focus:ring-2
                   focus:ring-indigo-500/40 transition-all"
               />
             </div>
 
             {error && (
-              <p className="text-[12px] text-red-400 bg-red-500/10 rounded-lg px-3 py-2">
+              <p className="text-[12px] text-red-600 dark:text-red-400 bg-red-500/10 rounded-lg px-3 py-2">
                 {error}
               </p>
             )}
 
             {info && (
-              <p className="text-[12px] text-emerald-300 bg-emerald-500/10 rounded-lg px-3 py-2">
+              <p className="text-[12px] text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 rounded-lg px-3 py-2">
                 {info}
               </p>
             )}
@@ -133,19 +127,20 @@ export default function Login() {
               className="h-10 rounded-xl text-sm font-medium text-white mt-2
                 disabled:opacity-50 disabled:cursor-not-allowed
                 hover:opacity-90 active:scale-[0.98] transition-all"
-              style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}
+              style={{ background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' }}
             >
               {loading ? 'Ingresando...' : 'Ingresar'}
             </button>
             <button type="button" onClick={handleReset}
-              className="text-[12px] text-white/50 hover:text-white/80">
+              className="text-[12px] text-gray-500 dark:text-white/50 hover:text-gray-800 dark:hover:text-white/80">
               Olvidé mi contraseña
             </button>
 
           </form>
+          </div>
         </div>
 
-        <p className="text-center text-[11px] text-white/20 mt-6">
+        <p className="text-center text-[12px] text-gray-500 dark:text-white/50 mt-6">
           Punto & Papel · San Fernando, Chile
         </p>
       </div>

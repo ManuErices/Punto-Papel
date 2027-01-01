@@ -140,10 +140,10 @@ export default function Dashboard() {
       {error && <Notice>No se pudo actualizar: los números pueden estar atrasados.</Notice>}
 
       <KpiGrid>
-        <Kpi label="Ventas hoy" value={fmt(totalHoy)} delta={todayDelta} hint={todayDelta !== null ? 'vs. hace una semana a esta hora' : 'sin comparación aún'} />
-        <Kpi label="Transacciones" value={salesToday.length} hint="hoy" />
-        <Kpi label="Ticket promedio" value={fmt(avgTicket)} hint="hoy, por venta" />
-        <Kpi label="Efectivo en caja" value={fmt(drawer)} hint={`más ${fmt(digital)} en tarjeta y transferencia`} />
+        <Kpi icon="money" label="Ventas hoy" value={fmt(totalHoy)} delta={todayDelta} hint={todayDelta !== null ? 'vs. hace una semana a esta hora' : 'sin comparación aún'} />
+        <Kpi icon="receipt" label="Transacciones" value={salesToday.length} hint="hoy" />
+        <Kpi icon="ticket" label="Ticket promedio" value={fmt(avgTicket)} hint="hoy, por venta" />
+        <Kpi icon="wallet" label="Efectivo en caja" value={fmt(drawer)} hint={`más ${fmt(digital)} en tarjeta y transferencia`} />
       </KpiGrid>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">

@@ -69,7 +69,7 @@ export default function DateRangePicker({ preset, setPreset, customFrom, setCust
         {presets.map((p) => (
           <button key={p.key} onClick={() => { setPreset(p.key); setDirty(false) }}
             className={`px-3 py-1.5 rounded-lg text-[12px] font-medium whitespace-nowrap transition-all ${preset === p.key ? 'text-white' : 'text-gray-500 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/60'}`}
-            style={preset === p.key ? { background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' } : {}}>
+            style={preset === p.key ? { background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' } : {}}>
             {p.label}
           </button>
         ))}
@@ -85,7 +85,7 @@ export default function DateRangePicker({ preset, setPreset, customFrom, setCust
             className="h-8 rounded-lg px-2 text-[12px] bg-black/[0.04] dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.08] text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
           <button onClick={handleApply}
             className={`h-8 px-3 rounded-lg text-[12px] font-medium text-white transition-all ${dirty ? 'ring-2 ring-indigo-400 ring-offset-1' : ''}`}
-            style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+            style={{ background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' }}>
             {dirty ? 'Aplicar ●' : 'Aplicar'}
           </button>
         </div>
