@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { matchesSearch } from '../lib/text'
 import { collection, getDocs, query, orderBy, limit } from 'firebase/firestore'
 import { db } from '../firebase/config'
+import { linkSuppliers } from '../lib/supplierLinks'
 import { normalizePurchase } from '../lib/rcvItems'
 
 const EMPTY = { products: [], sales: [], purchases: [], suppliers: [] }
@@ -32,12 +33,13 @@ export function useGlobalSearch() {
       isAdmin ? getDocs(query(collection(db, 'purchases'), orderBy('createdAt', 'desc'), limit(200))) : none,
       isAdmin ? getDocs(query(collection(db, 'suppliers'), orderBy('name'))) : none,
     ])
+    const purchases = purchSnap.docs.map((d) => normalizePurchase({ id: d.id, ...d.data() }))
     setCache({
       at:        Date.now(),
       products:  prodSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       sales:     salesSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((s) => s.status !== 'void'),
-      purchases: purchSnap.docs.map((d) => normalizePurchase({ id: d.id, ...d.data() })),
-      suppliers: suppSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      purchases,
+      suppliers: linkSuppliers(suppSnap.docs.map((d) => ({ id: d.id, ...d.data() })), purchases),
     })
     } catch (err) {
       console.error(err)

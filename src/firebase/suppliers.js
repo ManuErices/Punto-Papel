@@ -47,33 +47,32 @@ export const resolveSupplier = async (name, rut = null) => {
 export const addSupplier = (data) =>
   addDoc(collection(db, COL), { ...data, createdAt: serverTimestamp() })
 
-// Al cambiar el nombre se actualizan también sus compras: las antiguas se
-// vinculan solo por nombre y de otro modo perderían el historial
-export const updateSupplier = async (id, data, oldName) => {
-  await updateDoc(doc(db, COL, id), data)
-  if (!data.name || !oldName || data.name === oldName) return
-  const col   = collection(db, 'purchases')
-  const snaps = await Promise.all([
-    getDocs(query(col, where('supplier', '==', oldName))),
-    getDocs(query(col, where('supplierId', '==', id))),
-  ])
-  // Las que ya pertenecen a otro proveedor con el mismo nombre no se tocan
-  const ids = new Set(snaps.flatMap((s) => s.docs)
-    .filter((d) => !d.data().supplierId || d.data().supplierId === id)
-    .map((d) => d.id))
-  const list = [...ids]
-  for (let i = 0; i < list.length; i += 400) {
+// Deja las compras apuntando al proveedor y con su nombre actual
+const linkPurchases = async (id, name, purchaseIds) => {
+  for (let i = 0; i < purchaseIds.length; i += 400) {
     const batch = writeBatch(db)
-    list.slice(i, i + 400).forEach((pid) =>
-      batch.update(doc(db, 'purchases', pid), { supplierId: id, supplier: data.name }))
+    purchaseIds.slice(i, i + 400).forEach((pid) =>
+      batch.update(doc(db, 'purchases', pid), { supplierId: id, supplier: name }))
     await batch.commit()
   }
 }
 
+// Crea la ficha de quien solo aparecía en compras, y se las vincula
+export const registerSupplier = async (data, purchases) => {
+  const ref = await addSupplier(data)
+  await linkPurchases(ref.id, data.name, purchases.map((p) => p.id))
+  return ref.id
+}
+
+// Al cambiar el nombre se actualizan también sus compras: las antiguas se
+// vinculan solo por nombre y de otro modo perderían el historial
+export const updateSupplier = async (id, data, oldName, purchases = []) => {
+  await updateDoc(doc(db, COL, id), data)
+  if (!data.name || !oldName || data.name === oldName) return
+  // Más las creadas después de abrir la pantalla
+  const recent = await getDocs(query(collection(db, 'purchases'), where('supplierId', '==', id)))
+  await linkPurchases(id, data.name, [...new Set([...purchases.map((p) => p.id), ...recent.docs.map((d) => d.id)])])
+}
+
 export const deleteSupplier = (id) =>
   deleteDoc(doc(db, COL, id))
-
-export const purchaseBelongsTo = (purchase, supplier) =>
-  purchase.supplierId
-    ? purchase.supplierId === supplier.id
-    : normalize(purchase.supplier) === normalize(supplier.name)
