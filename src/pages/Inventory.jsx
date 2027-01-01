@@ -4,6 +4,7 @@ import { subscribeProducts, deleteProduct, isLowStock } from '../firebase/produc
 import { getSettings } from '../firebase/settings'
 import { useAuth } from '../context/AuthContext'
 import { Card, Button, Badge, Modal, Notice, Spinner, Chips, inputCls } from '../components/ui'
+import { Page } from '../components/ui/panels'
 import { fmt, plural } from '../lib/format'
 import { matchesSearch } from '../lib/text'
 import { marginOf, marginVariant, DEFAULT_TARGET_MARGIN, LOW_MARGIN } from '../lib/pricing'
@@ -104,25 +105,18 @@ export default function Inventory() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-white">Inventario</h1>
-          <p className="text-xs text-gray-400 dark:text-white/30 mt-0.5">
-            {filtered.length === products.length ? plural(products.length, 'producto') : `${filtered.length} de ${plural(products.length, 'producto')}`}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          {isAdmin && <Button onClick={() => setShowLabels(true)} variant="secondary">Imprimir códigos</Button>}
-          {isAdmin && <Button onClick={() => setShowMarket(true)} variant="secondary">Precios de mercado</Button>}
-          <Button onClick={() => setStockTake(true)} variant="secondary">Hacer inventariado</Button>
-          {isAdmin && <Button onClick={() => setCreating(true)}>+ Agregar producto</Button>}
-        </div>
-      </div>
+    <Page title="Inventario"
+      subtitle={filtered.length === products.length ? plural(products.length, 'producto') : `${filtered.length} de ${plural(products.length, 'producto')}`}
+      actions={<>
+        {isAdmin && <Button onClick={() => setShowLabels(true)} variant="secondary">Imprimir códigos</Button>}
+        {isAdmin && <Button onClick={() => setShowMarket(true)} variant="secondary">Precios de mercado</Button>}
+        <Button onClick={() => setStockTake(true)} variant="secondary">Hacer inventariado</Button>
+        {isAdmin && <Button onClick={() => setCreating(true)}>+ Agregar producto</Button>}
+      </>}>
 
       {message && <Notice variant={message.variant}>{message.text}</Notice>}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <Card className="flex flex-wrap items-center gap-2 !p-3">
         <input type="text" placeholder="Buscar por nombre, categoría o código..."
           value={search} onChange={(e) => { setSearch(e.target.value); if (viewed) setParam('producto', '') }}
           className={`${inputCls} h-10 w-full sm:w-72`} />
@@ -132,7 +126,7 @@ export default function Inventory() {
         </select>
         <Chips value={filter.key} onChange={(k) => { if (viewed) setParam('producto', ''); setParam('filtro', k === 'todos' ? '' : k) }}
           options={filters.map((f) => ({ key: f.key, label: f.key === 'todos' ? f.label : `${f.label} (${products.filter(f.test).length})` }))} />
-      </div>
+      </Card>
 
       <Card className="overflow-hidden p-0">
         <div className="overflow-x-auto">
@@ -228,6 +222,6 @@ export default function Inventory() {
           targetMargin={targetMargin} userId={user.uid}
           onClose={() => { setCreating(false); setParam('producto', '') }} />
       )}
-    </div>
+    </Page>
   )
 }

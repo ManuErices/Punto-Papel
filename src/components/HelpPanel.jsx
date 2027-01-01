@@ -20,7 +20,7 @@ export default function HelpPanel() {
           text-white text-sm font-semibold shadow-lg
           flex items-center justify-center
           hover:scale-110 active:scale-95 transition-transform"
-        style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}
+        style={{ background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' }}
         title="Ayuda — ¿Cómo funciona esta pantalla?"
       >
         ?
@@ -34,7 +34,7 @@ export default function HelpPanel() {
           style={{ background: 'rgba(0,0,0,0.5)' }}
         >
           <div className="w-full sm:w-[400px] h-[85vh] sm:h-screen
-            bg-white dark:bg-[#141420]
+            bg-white dark:bg-[#121a2b]
             border-l border-t sm:border-t-0 border-black/[0.08] dark:border-white/[0.1]
             flex flex-col overflow-hidden
             rounded-t-2xl sm:rounded-none">
@@ -45,7 +45,7 @@ export default function HelpPanel() {
               <div className="flex items-start gap-3">
                 <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0
                   text-white text-sm font-semibold mt-0.5"
-                  style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+                  style={{ background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' }}>
                   ?
                 </div>
                 <div>
@@ -75,7 +75,7 @@ export default function HelpPanel() {
                   <h3 className="text-[12px] font-semibold text-gray-900 dark:text-white mb-2 flex items-center gap-2">
                     <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0
                       text-white text-[10px] font-semibold"
-                      style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+                      style={{ background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' }}>
                       {i + 1}
                     </span>
                     {section.heading}

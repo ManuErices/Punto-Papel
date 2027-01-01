@@ -23,7 +23,7 @@ function NotFound() {
       <p className="text-sm text-gray-400 dark:text-white/30">Esta página no existe</p>
       <button onClick={() => nav('/')}
         className="px-4 py-2 rounded-xl text-[12px] font-medium text-white"
-        style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+        style={{ background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' }}>
         Volver al inicio
       </button>
     </div>
@@ -34,7 +34,7 @@ function ProtectedRoute({ children }) {
   const { user, loading } = useAuth()
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#09090f]">
+      <div className="min-h-screen flex items-center justify-center bg-[#0b1120]">
         <div className="w-6 h-6 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
       </div>
     )

@@ -4,7 +4,8 @@ import { consultarRCV, getRCVImports, saveRCVItems, importRCVDoc, isCreditNote, 
 import { getProducts } from '../firebase/products'
 import { getSettings } from '../firebase/settings'
 import { useAuth } from '../context/AuthContext'
-import { Card, Button, Badge, Notice, Stat, Field, inputCls } from '../components/ui'
+import { Card, Button, Badge, Notice, Field, inputCls } from '../components/ui'
+import { Page, Kpi } from '../components/ui/panels'
 import { fmt, fmtDate, plural } from '../lib/format'
 import { decodeXML, parseDTEs, isSameDTE } from '../lib/dteParser'
 import { DEFAULT_TARGET_MARGIN } from '../lib/pricing'
@@ -198,12 +199,7 @@ export default function RCVImport() {
   const imported = docs.filter((d) => d.importado)
 
   return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-white">Importar desde SII</h1>
-        <p className="text-xs text-gray-400 dark:text-white/30 mt-0.5">Facturas y notas que te emitieron tus proveedores</p>
-      </div>
-
+    <Page title="Importar desde SII" subtitle="Facturas y notas que te emitieron tus proveedores">
       <Card>
         <div className="flex items-end gap-3 flex-wrap">
           <Field label="Mes">
@@ -244,10 +240,10 @@ export default function RCVImport() {
       )}
 
       {docs.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <Stat label="Por importar" value={pending.length} gradient="linear-gradient(135deg,#1e1b4b,#312e81)" />
-          <Stat label="Total por importar" value={fmt(pending.reduce((a, d) => a + signedTotal(d), 0))} hint="descontando notas de crédito" gradient="linear-gradient(135deg,#451a03,#78350f)" />
-          <Stat label="Ya importados" value={imported.length} gradient="linear-gradient(135deg,#064e3b,#065f46)" />
+        <div className="kpis grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Kpi icon="in" label="Por importar" value={pending.length} />
+          <Kpi icon="money" label="Total por importar" value={fmt(pending.reduce((a, d) => a + signedTotal(d), 0))} hint="descontando notas de crédito" />
+          <Kpi icon="receipt" label="Ya importados" value={imported.length} />
         </div>
       )}
 
@@ -263,6 +259,6 @@ export default function RCVImport() {
           onClose={() => { setReceiving(null); say('warn', 'La factura quedó en Compras como pendiente. El stock no ha cambiado: recíbela desde ahí cuando quieras.') }}
           onReceived={(r) => { setReceiving(null); say('ok', `Factura recibida: stock actualizado en ${plural(r.received.length, 'producto')}.`) }} />
       )}
-    </div>
+    </Page>
   )
 }

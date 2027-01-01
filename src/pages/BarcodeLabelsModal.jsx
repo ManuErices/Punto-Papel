@@ -226,7 +226,7 @@ export default function BarcodeLabelsModal({ products: initialProducts, initialQ
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto" style={{ background: 'rgba(0,0,0,0.7)' }}>
-      <div className="w-full max-w-3xl bg-white dark:bg-[#141420] rounded-2xl border border-black/[0.08] dark:border-white/[0.1] p-6 my-4">
+      <div className="w-full max-w-3xl bg-white dark:bg-[#121a2b] rounded-2xl border border-black/[0.08] dark:border-white/[0.1] p-6 my-4">
 
         <div className="flex items-start justify-between mb-1">
           <h2 className="text-base font-semibold text-gray-900 dark:text-white">Imprimir códigos de barra</h2>
@@ -252,7 +252,7 @@ export default function BarcodeLabelsModal({ products: initialProducts, initialQ
                   className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${
                     layout === o.key ? 'text-white' : 'text-gray-500 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/60'
                   }`}
-                  style={layout === o.key ? { background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' } : {}}>
+                  style={layout === o.key ? { background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' } : {}}>
                   {o.label}
                 </button>
               ))}
@@ -270,7 +270,7 @@ export default function BarcodeLabelsModal({ products: initialProducts, initialQ
                     className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${
                       paper === key ? 'text-white' : 'text-gray-500 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/60'
                     }`}
-                    style={paper === key ? { background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' } : {}}>
+                    style={paper === key ? { background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' } : {}}>
                     {v.label}
                   </button>
                 ))}
@@ -291,7 +291,7 @@ export default function BarcodeLabelsModal({ products: initialProducts, initialQ
                     className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${
                       cutLines === o.key ? 'text-white' : 'text-gray-500 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/60'
                     }`}
-                    style={cutLines === o.key ? { background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' } : {}}>
+                    style={cutLines === o.key ? { background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' } : {}}>
                     {o.label}
                   </button>
                 ))}

@@ -2,26 +2,36 @@
 // pestañas y tabla ordenable. El punto de venta usa solo ui/index.jsx.
 import { useState } from 'react'
 import { Spark } from '../charts'
+import { Stationery, StatIcon } from './stationery'
 
 const MUTED = 'text-gray-500 dark:text-white/50'
 
 export function Page({ title, subtitle, actions, children }) {
   return (
     <div className="flex flex-col gap-4 md:gap-5 w-full max-w-[1440px] mx-auto">
-      <div className="flex items-start justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-[22px] leading-tight font-semibold tracking-tight text-gray-900 dark:text-white">{title}</h1>
-          {subtitle && <p className={`text-[13px] mt-1 ${MUTED}`}>{subtitle}</p>}
+      {/* Tapa de cuaderno: perforaciones a la izquierda y útiles a la derecha */}
+      <header className="relative overflow-hidden rounded-2xl text-white shadow-lg shadow-black/5 shrink-0" style={{ background: 'var(--sec-gradient)' }}>
+        <div aria-hidden="true" className="absolute left-3 inset-y-0 w-2.5"
+          style={{ backgroundImage: 'radial-gradient(circle, rgba(255,255,255,0.85) 4px, transparent 4.5px)', backgroundSize: '10px 20px', backgroundRepeat: 'no-repeat space' }} />
+        {/* Los útiles ceden el espacio cuando hay muchos botones */}
+        <div className="relative flex items-center flex-wrap gap-3 pl-9 pr-3 py-3.5 md:pl-10 md:pr-4 md:min-h-[92px]">
+          <div className="min-w-0 max-w-xl">
+            <h1 className="text-[26px] leading-tight font-bold tracking-tight">{title}</h1>
+            {subtitle && <p className="text-[13px] mt-0.5 text-white/90">{subtitle}</p>}
+          </div>
+          <div className="hidden md:block flex-1 basis-0 min-w-0 self-center -my-3.5">
+            <Stationery className="h-[92px]" />
+          </div>
+          {actions && <div className="flex items-center gap-2 flex-wrap max-w-full p-1.5 rounded-2xl bg-white dark:bg-[#121a2b] text-gray-900 dark:text-white">{actions}</div>}
         </div>
-        {actions && <div className="flex items-center gap-2 flex-wrap max-w-full">{actions}</div>}
-      </div>
+      </header>
       {children}
     </div>
   )
 }
 
-const SURFACE = `bg-white dark:bg-[#14141c] border border-black/[0.07] dark:border-white/[0.08]
-  rounded-2xl shadow-[0_1px_2px_rgba(16,24,40,0.04)] dark:shadow-none`
+const SURFACE = `bg-white dark:bg-[#121a2b] border border-black/[0.07] dark:border-white/[0.08]
+  rounded-2xl shadow-[0_2px_10px_rgba(40,50,80,0.05)] dark:shadow-none`
 
 // `empty`: texto que reemplaza al contenido cuando no hay datos
 export function Panel({ title, subtitle, action, empty, flush = false, className = '', children }) {
@@ -30,7 +40,7 @@ export function Panel({ title, subtitle, action, empty, flush = false, className
       {(title || action) && (
         <div className={`flex items-start justify-between flex-wrap gap-x-3 gap-y-2 ${flush ? 'p-4 md:px-5' : 'mb-4'}`}>
           <div className="min-w-0">
-            <h2 className="text-[14px] font-semibold text-gray-900 dark:text-white/90">{title}</h2>
+            <h2 className="text-[16px] font-semibold text-gray-900 dark:text-white"><span className="marker">{title}</span></h2>
             {subtitle && <p className={`text-[12px] mt-0.5 ${MUTED}`}>{subtitle}</p>}
           </div>
           {action}
@@ -56,12 +66,15 @@ export function Delta({ value, invert = false }) {
   )
 }
 
-export function Kpi({ label, value, delta, invert, hint, spark, onClick }) {
+export function Kpi({ label, value, delta, invert, hint, spark, icon, onClick }) {
   const Tag = onClick ? 'button' : 'div'
   return (
     <Tag onClick={onClick} className={`${SURFACE} p-4 text-left min-w-0 flex flex-col ${onClick ? 'hover:border-indigo-500/40 transition-colors' : ''}`}>
-      <p className={`text-[12px] font-medium ${MUTED}`}>{label}</p>
-      <p className="text-[20px] sm:text-[24px] leading-tight font-semibold tracking-tight text-gray-900 dark:text-white mt-1.5 break-words">{value}</p>
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-[13px] font-medium text-gray-600 dark:text-white/70">{label}</p>
+        {icon && <StatIcon name={icon} />}
+      </div>
+      <p className="font-display text-[21px] sm:text-[27px] leading-tight font-bold tracking-tight text-gray-900 dark:text-white mt-1 break-words">{value}</p>
       <div className="flex items-end justify-between gap-2 mt-auto pt-2 min-h-[28px]">
         <div className="flex items-center flex-wrap gap-x-1.5 gap-y-1 min-w-0">
           <Delta value={delta} invert={invert} />
@@ -73,16 +86,16 @@ export function Kpi({ label, value, delta, invert, hint, spark, onClick }) {
   )
 }
 
-export const KpiGrid = ({ children }) => <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{children}</div>
+export const KpiGrid = ({ children }) => <div className="kpis grid grid-cols-2 lg:grid-cols-4 gap-3">{children}</div>
 
 export function Tabs({ options, value, onChange }) {
   return (
     <div role="tablist" className="flex gap-5 overflow-x-auto scrollbar-hidden border-b border-black/[0.08] dark:border-white/[0.08]">
       {options.map((o) => (
         <button key={o.key} role="tab" aria-selected={value === o.key} onClick={() => onChange(o.key)}
-          className={`pb-2.5 -mb-px text-[13px] font-medium whitespace-nowrap border-b-2 transition-colors ${
+          className={`pb-2.5 -mb-px text-[14px] font-semibold whitespace-nowrap border-b-2 transition-colors ${
             value === o.key
-              ? 'border-indigo-500 text-gray-900 dark:text-white'
+              ? 'border-[color:var(--sec)] text-gray-900 dark:text-white'
               : `border-transparent ${MUTED} hover:text-gray-800 dark:hover:text-white/80`
           }`}>
           {o.label}

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@300;400;500;600&family=Montserrat:ital,wght@0,600;0,800;1,600;1,800;1,900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Anton&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Figtree:wght@400..700&family=Montserrat:ital,wght@0,600;0,800;1,600;1,800;1,900&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -7,59 +7,74 @@
   body {
     @apply font-sans antialiased;
   }
+  h1, h2, h3 {
+    @apply font-display;
+  }
 }
 
 /* Colores de gráficos (src/components/charts.jsx). Comprobados para daltonismo
    sobre el fondo de las tarjetas, en claro y en oscuro: cambiarlos juntos. */
 :root {
-  --chart-1: #6366f1;
-  --chart-2: #f47230;
-  --chart-3: #00b894;
-  --chart-4: #f2a600;
+  --chart-1: #1f6fd6;
+  --chart-2: #f06a1c;
+  --chart-3: #00a88f;
+  --chart-4: #eda500;
   --chart-muted: #c3c6d1;
   --chart-grid: #ececf1;
   --chart-ink: #6b7280;
   --chart-surface: #ffffff;
 }
 .dark {
-  --chart-1: #7376f3;
+  --chart-1: #3d8bea;
   --chart-2: #e76624;
-  --chart-3: #00a888;
+  --chart-3: #00a890;
   --chart-4: #d28e05;
-  --chart-muted: #565665;
-  --chart-grid: #26262f;
-  --chart-ink: #9a9aa8;
-  --chart-surface: #14141c;
+  --chart-muted: #56627a;
+  --chart-grid: #232d42;
+  --chart-ink: #9aa5b8;
+  --chart-surface: #121a2b;
 }
 
+/* Papel cuadriculado de fondo */
+.paper {
+  background-color: #fbf8f1;
+  background-image: linear-gradient(rgb(31 111 214 / 0.055) 1px, transparent 1px), linear-gradient(90deg, rgb(31 111 214 / 0.055) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.dark .paper {
+  background-color: #0b1120;
+  background-image: linear-gradient(rgb(148 180 230 / 0.04) 1px, transparent 1px), linear-gradient(90deg, rgb(148 180 230 / 0.04) 1px, transparent 1px);
+}
+
+/* Franja de lápices de colores */
+.pencils {
+  background: linear-gradient(90deg, #003f7f 0 20%, #1f8ad6 20% 40%, #00a88f 40% 60%, #f2b632 60% 80%, #f06010 80%);
+}
+
+/* Título subrayado con destacador, en el color del módulo (lib/sections.js) */
+.marker {
+  background: linear-gradient(transparent 62%, color-mix(in srgb, var(--sec, #1668c4) 26%, transparent) 62% 94%, transparent 94%);
+  padding-inline: 3px;
+  margin-inline: -3px;
+}
+.dark .marker {
+  background: linear-gradient(transparent 62%, color-mix(in srgb, var(--sec, #1668c4) 60%, transparent) 62% 94%, transparent 94%);
+}
+
+/* Tarjetas de números: cada una con su color, como notas adhesivas */
+.kpis > * { --k: #1f6fd6; --k2: #14a3b8; }
+.kpis > :nth-child(4n + 2) { --k: #e8590c; --k2: #f7a53b; }
+.kpis > :nth-child(4n + 3) { --k: #00917b; --k2: #6cc644; }
+.kpis > :nth-child(4n + 4) { --k: #c2337a; --k2: #f58a7d; }
+.kpis > * {
+  background-image: linear-gradient(135deg, color-mix(in srgb, var(--k) 15%, transparent), color-mix(in srgb, var(--k2) 7%, transparent) 55%, transparent 85%);
+}
+.dark .kpis > * {
+  background-image: linear-gradient(135deg, color-mix(in srgb, var(--k) 32%, transparent), color-mix(in srgb, var(--k2) 10%, transparent) 60%, transparent);
+}
+.kpi-icon { background: linear-gradient(135deg, var(--k), var(--k2)); }
+
 @layer utilities {
-  .gradient-brand {
-    background: linear-gradient(135deg, #6366f1, #8b5cf6);
-  }
-  .gradient-metric-1 {
-    background: linear-gradient(135deg, #1e1b4b, #312e81);
-  }
-  .gradient-metric-2 {
-    background: linear-gradient(135deg, #064e3b, #065f46);
-  }
-  .gradient-metric-3 {
-    background: linear-gradient(135deg, #1c1917, #292524);
-  }
-  .gradient-metric-4 {
-    background: linear-gradient(135deg, #4c1d95, #5b21b6);
-  }
-  .gradient-metric-1-light {
-    background: linear-gradient(135deg, #eef2ff, #e0e7ff);
-  }
-  .gradient-metric-2-light {
-    background: linear-gradient(135deg, #ecfdf5, #d1fae5);
-  }
-  .gradient-metric-3-light {
-    background: linear-gradient(135deg, #f9fafb, #f3f4f6);
-  }
-  .gradient-metric-4-light {
-    background: linear-gradient(135deg, #f5f3ff, #ede9fe);
-  }
   .scrollbar-hidden::-webkit-scrollbar {
     display: none;
   }

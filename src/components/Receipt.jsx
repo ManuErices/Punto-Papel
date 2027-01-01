@@ -50,7 +50,7 @@ export default function Receipt({ receipt, onClose }) {
     <div class="receipt" style="font-family:'Inter',sans-serif;font-size:12px;color:#111;width:100%;max-width:280px;margin:0 auto">
 
       <div style="text-align:center;border-bottom:1px dashed #ddd;padding-bottom:12px;margin-bottom:12px">
-        <div style="width:32px;height:32px;background:#6366f1;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:white;font-size:11px;font-weight:600;margin-bottom:6px">P&amp;</div>
+        <div style="width:32px;height:32px;background:#0f5fbf;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:white;font-size:11px;font-weight:600;margin-bottom:6px">P&amp;</div>
         <div style="font-size:16px;font-weight:600;letter-spacing:-0.3px">Punto &amp; Papel</div>
         <div style="font-size:10px;color:#888;margin-top:1px">RUT: 78.396.532-1</div>
         <div style="font-size:10px;color:#888;margin-top:1px">San Fernando, O'Higgins</div>
@@ -107,7 +107,7 @@ export default function Receipt({ receipt, onClose }) {
           <tr><td colspan="2" style="border-top:1px solid #eee;padding-top:4px"></td></tr>
           <tr>
             <td style="font-size:15px;font-weight:600;color:#111;padding-top:2px">Total</td>
-            <td style="font-size:15px;font-weight:600;color:#6366f1;padding-top:2px;text-align:right">${fmt(receipt.total)}</td>
+            <td style="font-size:15px;font-weight:600;color:#0f5fbf;padding-top:2px;text-align:right">${fmt(receipt.total)}</td>
           </tr>
           ${receipt.received ? `
           <tr>
@@ -132,7 +132,7 @@ export default function Receipt({ receipt, onClose }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.75)' }}>
-      <div className="bg-white dark:bg-[#141420] rounded-2xl border border-black/[0.08] dark:border-white/[0.1] overflow-hidden w-full max-w-sm">
+      <div className="bg-white dark:bg-[#121a2b] rounded-2xl border border-black/[0.08] dark:border-white/[0.1] overflow-hidden w-full max-w-sm">
 
         <div className="flex items-center justify-between px-5 py-4 border-b border-black/[0.07] dark:border-white/[0.07]">
           <div>
@@ -144,7 +144,7 @@ export default function Receipt({ receipt, onClose }) {
           <div className="flex items-center gap-2">
             <button onClick={handlePrint}
               className="px-3 py-1.5 rounded-xl text-[12px] font-medium text-white"
-              style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+              style={{ background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' }}>
               Imprimir
             </button>
             <button onClick={onClose}

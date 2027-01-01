@@ -119,10 +119,10 @@ export default function Reports() {
         : loading || !r ? <Spinner className="h-40" /> : (
           <>
             <KpiGrid>
-              <Kpi label="Ventas con IVA" value={fmt(r.now.revenue)} delta={change(r.now.revenue, r.before.revenue)} hint={`antes ${fmt(r.before.revenue)}`} spark={spark('revenue')} />
-              <Kpi label="Ganancia sin IVA" value={fmt(r.now.profit)} delta={change(r.now.profit, r.before.profit)} hint={r.now.margin === null ? '' : `margen ${r.now.margin}%`} spark={spark('profit')} />
-              <Kpi label="Transacciones" value={r.now.count} delta={change(r.now.count, r.before.count)} hint={`antes ${r.before.count}`} spark={spark('count')} />
-              <Kpi label="Ticket promedio" value={fmt(ticket(r.now))} delta={change(ticket(r.now), ticket(r.before))}
+              <Kpi icon="money" label="Ventas con IVA" value={fmt(r.now.revenue)} delta={change(r.now.revenue, r.before.revenue)} hint={`antes ${fmt(r.before.revenue)}`} spark={spark('revenue')} />
+              <Kpi icon="profit" label="Ganancia sin IVA" value={fmt(r.now.profit)} delta={change(r.now.profit, r.before.profit)} hint={r.now.margin === null ? '' : `margen ${r.now.margin}%`} spark={spark('profit')} />
+              <Kpi icon="receipt" label="Transacciones" value={r.now.count} delta={change(r.now.count, r.before.count)} hint={`antes ${r.before.count}`} spark={spark('count')} />
+              <Kpi icon="ticket" label="Ticket promedio" value={fmt(ticket(r.now))} delta={change(ticket(r.now), ticket(r.before))}
 hint={r.now.count ? `${fmtNum(r.sales.reduce((a, s) => a + (s.items?.length || 0), 0) / r.now.count)} productos por venta` : ''} />
             </KpiGrid>
             {noCostPct > 0 && (

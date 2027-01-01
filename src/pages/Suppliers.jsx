@@ -27,7 +27,7 @@ function whatsappNumber(phone) {
 }
 
 const INITIALS_COLORS = [
-  'linear-gradient(135deg,#6366f1,#8b5cf6)',
+  'linear-gradient(135deg,#0b4f9e,#1f8ad6)',
   'linear-gradient(135deg,#0891b2,#0e7490)',
   'linear-gradient(135deg,#059669,#065f46)',
   'linear-gradient(135deg,#d97706,#92400e)',
@@ -228,11 +228,11 @@ export default function Suppliers() {
         : loading ? <Spinner className="h-64" /> : (
           <>
             <KpiGrid>
-              <Kpi label="Comprado en 12 meses" value={fmt(yearTotal)} hint="a todos los proveedores" />
-              <Kpi label="Activos" value={active} hint="con compras en los últimos 90 días" />
-              <Kpi label="Pedidos por recibir" value={open.length} hint={open.length > 0 ? fmt(purchasesTotal(open)) : 'nada pendiente'}
+              <Kpi icon="money" label="Comprado en 12 meses" value={fmt(yearTotal)} hint="a todos los proveedores" />
+              <Kpi icon="people" label="Activos" value={active} hint="con compras en los últimos 90 días" />
+              <Kpi icon="truck" label="Pedidos por recibir" value={open.length} hint={open.length > 0 ? fmt(purchasesTotal(open)) : 'nada pendiente'}
                 onClick={open.length > 0 ? () => navigate('/compras?estado=abiertas') : undefined} />
-              <Kpi label="Tus 3 principales" value={yearTotal > 0 ? `${Math.round((top3 / yearTotal) * 100)}%` : '—'} hint="de lo que compras" />
+              <Kpi icon="star" label="Tus 3 principales" value={yearTotal > 0 ? `${Math.round((top3 / yearTotal) * 100)}%` : '—'} hint="de lo que compras" />
             </KpiGrid>
 
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-4 items-start">
@@ -281,7 +281,7 @@ export default function Suppliers() {
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
           style={{ background: 'rgba(0,0,0,0.65)' }}>
-          <div className="w-full max-w-md bg-white dark:bg-[#141420] rounded-2xl
+          <div className="w-full max-w-md bg-white dark:bg-[#121a2b] rounded-2xl
             border border-black/[0.08] dark:border-white/[0.1] p-6">
 
             <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-5">
@@ -392,7 +392,7 @@ export default function Suppliers() {
       {deleteConfirm && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4"
           style={{ background: 'rgba(0,0,0,0.75)' }}>
-          <div className="w-full max-w-sm bg-white dark:bg-[#141420] rounded-2xl
+          <div className="w-full max-w-sm bg-white dark:bg-[#121a2b] rounded-2xl
             border border-black/[0.08] dark:border-white/[0.1] p-6">
             <div className="flex items-start gap-3 mb-5">
               <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0

@@ -214,7 +214,7 @@ export default function ImportPedidoModal({ products, supplierOptions, targetMar
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto" style={{ background: 'rgba(0,0,0,0.7)' }}>
-      <div className="w-full max-w-2xl bg-white dark:bg-[#141420] rounded-2xl border border-black/[0.08] dark:border-white/[0.1] p-6 my-4">
+      <div className="w-full max-w-2xl bg-white dark:bg-[#121a2b] rounded-2xl border border-black/[0.08] dark:border-white/[0.1] p-6 my-4">
 
         <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-1">
           Importar pedido de proveedor
@@ -294,7 +294,7 @@ export default function ImportPedidoModal({ products, supplierOptions, targetMar
                           : 'text-gray-500 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/60'
                       }`}
                       style={(priceBasis === 'neto' ? 'neto' : 'iva') === opt.key
-                        ? { background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' } : {}}>
+                        ? { background: 'linear-gradient(135deg,#0b4f9e,#1f8ad6)' } : {}}>
                       {opt.label}
                     </button>
                   ))}
