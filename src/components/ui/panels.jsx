@@ -133,7 +133,8 @@ export function Row({ title, detail, value, valueDetail, onClick }) {
 // Tabla que se ordena tocando el encabezado.
 // columns: [{ key, label, num, wide, sort: (fila) => valor, render: (fila) => nodo }]
 // Las `wide` se ocultan en el celular, para que lo principal se vea sin deslizar.
-export function DataTable({ columns, rows, rowKey = (r) => r.id, initialSort, onRow, empty = 'Sin datos', pageSize = 25, minWidth = 640 }) {
+// onRow abre una fila; canOpen dice cuáles se pueden abrir (por defecto, todas)
+export function DataTable({ columns, rows, rowKey = (r) => r.id, initialSort, onRow, canOpen = () => true, empty = 'Sin datos', pageSize = 25, minWidth = 640 }) {
   const [sort, setSort]   = useState(initialSort || null) // { key, desc }
   const [limit, setLimit] = useState(pageSize)
 
@@ -172,8 +173,8 @@ export function DataTable({ columns, rows, rowKey = (r) => r.id, initialSort, on
               <tr><td colSpan={columns.length} className={`text-center py-12 ${MUTED}`}>{empty}</td></tr>
             )}
             {sorted.slice(0, limit).map((r) => (
-              <tr key={rowKey(r)} onClick={onRow && (() => onRow(r))}
-                className={`border-b border-black/[0.05] dark:border-white/[0.06] last:border-none hover:bg-black/[0.02] dark:hover:bg-white/[0.03] ${onRow ? 'cursor-pointer' : ''}`}>
+              <tr key={rowKey(r)} onClick={onRow && canOpen(r) ? () => onRow(r) : undefined}
+                className={`border-b border-black/[0.05] dark:border-white/[0.06] last:border-none hover:bg-black/[0.02] dark:hover:bg-white/[0.03] ${onRow && canOpen(r) ? 'cursor-pointer' : ''}`}>
                 {columns.map((c) => (
                   <td key={c.key} className={`${c.wide ? 'hidden sm:table-cell' : ''} px-3 sm:px-4 py-2.5 text-gray-700 dark:text-white/75 ${c.num ? 'text-right tabular-nums whitespace-nowrap' : ''}`}>{c.render(r)}</td>
                 ))}

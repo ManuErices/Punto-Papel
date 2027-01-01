@@ -340,6 +340,21 @@ export default function Treasury() {
   const time        = (x) => x.createdAt?.toMillis?.() || 0
   const when        = (x) => <span className="whitespace-nowrap">{!isToday && `${fmtDate(x.createdAt)} · `}{fmtTime(x.createdAt)}</span>
 
+  // Un movimiento de venta o de anulación abre la venta. Si la venta es de otro
+  // período no está cargada, y se busca
+  const openSale = async (entry) => {
+    const loaded = sales.find((x) => x.id === entry.saleId)
+    if (loaded) return setSelectedSale(loaded)
+    try {
+      const sale = await getSale(entry.saleId)
+      if (!sale) throw new Error('Venta no encontrada')
+      setSelectedSale(sale); setError('')
+    } catch (err) {
+      console.error(err)
+      setError('No se pudo abrir la venta. Revisa la conexión e inténtalo de nuevo.')
+    }
+  }
+
   const exportMoves = () => downloadCSV('movimientos_caja.csv', [
     ['Fecha', 'Hora', 'Tipo', 'Concepto', 'Categoría', 'Medio de pago', 'Monto'],
     ...shownMoves.map((e) => [fmtDate(e.createdAt), fmtTime(e.createdAt), e.type === 'in' ? 'Ingreso' : 'Egreso', e.concept, e.category || '', paymentLabel(entryMethod(e)), e.type === 'in' ? e.amount : -e.amount]),
@@ -425,9 +440,12 @@ export default function Treasury() {
           )}
 
           {activeTab === 'movements' && (
-            <DataTable key={`m${flow}`} rows={shownMoves} minWidth={520} empty={entries.length === 0 ? 'Sin movimientos' : 'Ningún movimiento coincide'} columns={[
+            <DataTable key={`m${flow}`} rows={shownMoves} minWidth={520} onRow={openSale} canOpen={(e) => Boolean(e.saleId)} empty={entries.length === 0 ? 'Sin movimientos' : 'Ningún movimiento coincide'} columns={[
               { key: 'concept', label: 'Concepto', sort: (e) => e.concept || '', render: (e) => (
-                <><p className="text-gray-900 dark:text-white">{e.concept}</p>{e.category && <p className="text-[11px] text-gray-500 dark:text-white/50">{e.category}</p>}
+                <>{e.saleId
+                  ? <button onClick={(ev) => { ev.stopPropagation(); openSale(e) }} title="Ver lo que se vendió" className="text-left font-medium text-indigo-600 dark:text-indigo-400 hover:underline">{e.concept}</button>
+                  : <p className="text-gray-900 dark:text-white">{e.concept}</p>}
+                  {e.category && <p className="text-[11px] text-gray-500 dark:text-white/50">{e.category}</p>}
                   <p className="sm:hidden text-[11px] text-gray-500 dark:text-white/50">{paymentLabel(entryMethod(e))} · {when(e)}</p></>
               ) },
               { key: 'method', label: 'Medio', wide: true, sort: (e) => paymentLabel(entryMethod(e)), render: (e) => paymentLabel(entryMethod(e)) },

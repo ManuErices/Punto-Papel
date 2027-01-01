@@ -108,7 +108,8 @@ export const HELP_CONTENT = {
       { heading: 'Saldo por medio de pago', text: 'Separa efectivo, débito, crédito y transferencia. Solo el efectivo está en el cajón.' },
       { heading: 'Buscar y exportar', text: 'Busca un movimiento por concepto o una venta por producto o número, y descarga los movimientos para Excel. Con 7 días o más aparece el gráfico de entradas y salidas.' },
       { heading: 'Cerrar la caja', text: 'Cuenta los billetes y monedas: la app suma y te dice si cuadra, sobra o falta. Si ya se cerró hoy, te avisa.' },
-      { heading: 'Anular una venta', text: 'En la pestaña "Ventas", ábrela y presiona anular. Devuelve el stock y la venta queda tachada en la lista.' },
+      { heading: 'Ver lo que se vendió', text: 'Toca una venta en "Movimientos" o en "Ventas" para ver sus productos, el total y cómo se pagó.' },
+      { heading: 'Anular una venta', text: 'Abre la venta y presiona anular. Devuelve el stock y la venta queda tachada en la lista.' },
     ],
   },
   '/reportes': {
